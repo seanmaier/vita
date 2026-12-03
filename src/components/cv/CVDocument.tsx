@@ -2,7 +2,7 @@ import type React from 'react';
 import { useEffect, useRef } from 'react';
 import type { ApplicationConfig, Profile } from '#shared/types.ts';
 import { FONT_STACKS } from '../../utils/fonts';
-import { featuredProjects } from '../../utils/featuredProjects';
+import { featuredProjects } from '#shared/utils/featuredProjects.ts';
 import { joinLines } from '../../utils/lines';
 import { useCvOverflow } from './useCvOverflow';
 import type { CvBlock, CvOverflow } from './useCvOverflow';

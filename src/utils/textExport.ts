@@ -1,5 +1,5 @@
 import type { ApplicationConfig, Profile } from '#shared/types.ts';
-import { featuredProjects } from './featuredProjects';
+import { featuredProjects } from '#shared/utils/featuredProjects.ts';
 import { DEFAULT_CLOSINGS } from './coverLetterClosing';
 
 const divider = '─'.repeat(44);
