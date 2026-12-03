@@ -6,5 +6,5 @@ export const PAGE_CONTENT_HEIGHT_PX = 1040;
 
 /** Converts a length in .doc-page's on-screen px to mm, at its 794px/210mm scale. */
 export function pxToMm(px: number): number {
-  return px * (25.4 / (794 / 210));
+  return px / (794 / 210);
 }
