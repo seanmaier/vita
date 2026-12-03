@@ -64,6 +64,25 @@ img[src='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAA
   display: inline;
 }
 
+/* ── CV overflow warning, shown in the live preview only ── */
+.cv-overflow-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 2px dashed #dc2626;
+}
+
+.cv-overflow-banner {
+  margin: 18px -52px -56px;
+  padding: 14px 52px;
+  background: #fef2f2;
+  border-top: 2px dashed #dc2626;
+  color: #b91c1c;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
 /* ── Page-break indicator shown in the live preview only ── */
 .doc-page-badge {
   position: absolute;
@@ -442,9 +461,11 @@ img[src='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAA
     page-break-inside: avoid;
   }
 
-  /* Live-preview-only pagination aids never appear in the real print output */
+  /* Live-preview-only pagination/overflow aids never appear in the real print output */
   .doc-page--measuring,
-  .doc-page-badge {
+  .doc-page-badge,
+  .cv-overflow-line,
+  .cv-overflow-banner {
     display: none;
   }
 }

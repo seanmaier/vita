@@ -609,7 +609,11 @@ function BaseProfileEditContent({ stored }: { stored: BaseProfile }) {
         <div className={`h-full bg-[#1a2236] overflow-y-auto ${mobilePanel === 'preview' ? '' : 'max-lg:hidden'}`}>
           <div className="py-6 px-3 sm:py-8 sm:px-5">
             <FitToWidth>
-              <CVDocument profile={profile} application={{ ...PREVIEW_APP, language: stored.language }} />
+              <CVDocument
+                profile={profile}
+                application={{ ...PREVIEW_APP, language: stored.language }}
+                showOverflowWarning
+              />
             </FitToWidth>
           </div>
         </div>
