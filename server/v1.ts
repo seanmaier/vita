@@ -26,6 +26,7 @@ import type {
 import { validateApplicationConfig } from '#shared/validation/parseApplicationConfig.ts';
 import { validateProfile } from '#shared/validation/parseProfile.ts';
 import { validateSkillGroups } from '#shared/validation/parseSkillGroups.ts';
+import { estimateCvFit, type CvFitEstimate } from '#shared/utils/cvFitEstimate.ts';
 import { isAppLanguage, LANGUAGE_ERROR, LANGUAGES, languageOf } from '#shared/utils/language.ts';
 import { todayIso } from '#shared/utils/date.ts';
 import { slugify, uniqueId } from '#shared/utils/slug.ts';
@@ -53,13 +54,26 @@ const authorOf = (c: Context) => (c.get('apiToken') as string | undefined) ?? BR
 const localApps = applicationList;
 
 /** An application as the API returns it: with its status history, from which status and dates are derived. */
-export type EffectiveApplication = ApplicationConfig & { statusHistory: StatusTransition[] };
+export type EffectiveApplication = ApplicationConfig & {
+  statusHistory: StatusTransition[];
+  /** Rough, best-effort "fits one A4 page?" check — only when baseProfileId points at a profile the server can read. */
+  cvPageFit?: CvFitEstimate;
+};
 
 // The dates are derived from the status history; values still lying in old
 // saved data are dropped so they can't contradict it.
 function withoutStatusFields<T extends Partial<ApplicationConfig>>(config: T) {
   const { appliedDate: _a, interviewDate: _i, finalDecisionDate: _f, ...rest } = config;
   return rest;
+}
+
+// Only computable when the application points at a base profile the server
+// can read: a legacy per-language default lives in the frontend bundle only
+// (gitignored, personal data), so there's nothing to estimate against here.
+function cvPageFitOf(userId: number, app: ApplicationConfig): CvFitEstimate | undefined {
+  if (!app.baseProfileId) return undefined;
+  const profile = baseProfiles(userId)?.find((p) => p.id === app.baseProfileId);
+  return profile ? estimateCvFit(profile.profile, app) : undefined;
 }
 
 // Mirrors what the app renders: the stored application, overlaid with the
@@ -69,11 +83,13 @@ function effectiveApplication(userId: number, base: ApplicationConfig): Effectiv
   const override = savedEdits(userId, base.id);
   const merged = withoutStatusFields({ ...base, ...override, id: base.id, deletedAt: base.deletedAt });
   const statusHistory = historyFor(userId, base.id, base)!;
+  const cvPageFit = cvPageFitOf(userId, merged);
   return {
     ...merged,
     status: currentStatus(statusHistory, todayIso()),
     ...derivedDates(statusHistory, languageOf(merged)),
     statusHistory,
+    ...(cvPageFit && { cvPageFit }),
   };
 }
 
