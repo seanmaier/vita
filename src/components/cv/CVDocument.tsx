@@ -66,6 +66,7 @@ export function CVDocument({ profile, application, showOverflowWarning = false, 
     ? ({ '--font-sans': FONT_STACKS[application.font] } as React.CSSProperties)
     : undefined;
 
+  const docPageRef = useRef<HTMLDivElement>(null);
   const asideRef = useRef<HTMLElement>(null);
   const mainRef = useRef<HTMLElement>(null);
 
@@ -81,14 +82,14 @@ export function CVDocument({ profile, application, showOverflowWarning = false, 
     { key: 'projects', label: t.projects },
   ];
 
-  const overflow = useCvOverflow(asideRef, mainRef, asideBlocks, mainBlocks, showOverflowWarning);
+  const overflow = useCvOverflow(docPageRef, asideRef, mainRef, asideBlocks, mainBlocks, showOverflowWarning);
 
   useEffect(() => {
     onOverflowChange?.(overflow);
   }, [overflow, onOverflowChange]);
 
   return (
-    <div className="doc-page" style={fontStyle}>
+    <div className="doc-page" style={fontStyle} ref={docPageRef}>
       {showOverflowWarning && overflow.overflowing && (
         <div className="cv-overflow-line" style={{ top: overflow.pageEndPx }} />
       )}
