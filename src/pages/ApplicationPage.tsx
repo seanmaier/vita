@@ -23,6 +23,8 @@ import { createNote } from '#shared/utils/notes.ts';
 import { buildPdfFilename, type PrintTarget } from '../utils/pdfFilename';
 import { sanitizeFolderName, writeApplicationPdfs, downloadPdfBlob } from '../utils/pdfExport';
 import { pagesToTextPdf } from '../utils/pdfText';
+import type { CvOverflow } from '../components/cv/useCvOverflow';
+import { pxToMm } from '../utils/a4';
 import {
   isFileSystemAccessSupported,
   getSavedExportFolder,
@@ -69,6 +71,7 @@ function ApplicationContent({ record, profiles }: { record: AppRecord; profiles:
   const [exportFolderName, setExportFolderName] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
+  const [cvOverflow, setCvOverflow] = useState<CvOverflow | undefined>();
   const navigate = useNavigate();
 
   const cvExportRef = useRef<HTMLDivElement>(null);
@@ -110,6 +113,15 @@ function ApplicationContent({ record, profiles }: { record: AppRecord; profiles:
       );
       if (goToProfile) navigate(app.baseProfileId ? `/profiles/${app.baseProfileId}` : '/profiles');
       return;
+    }
+
+    if (cvOverflow?.overflowing) {
+      const mm = Math.round(pxToMm(cvOverflow.overflowPx));
+      const proceed = confirm(
+        `The CV doesn't fit one A4 page (about ${mm}mm too long: ${cvOverflow.labels.join(', ')}). ` +
+          'The exported PDF will cut off that overflow. Export anyway?',
+      );
+      if (!proceed) return;
     }
 
     // Firefox doesn't support the File System Access API, so it falls back to
@@ -286,7 +298,12 @@ function ApplicationContent({ record, profiles }: { record: AppRecord; profiles:
 
         <div data-tour="documents" className="w-full max-w-[794px] shrink-0 print:max-w-none">
           <FitToWidth>
-            <CVDocument profile={profile} application={{ ...app, status }} />
+            <CVDocument
+              profile={profile}
+              application={{ ...app, status }}
+              showOverflowWarning
+              onOverflowChange={setCvOverflow}
+            />
             {app.coverLetter && (
               <CoverLetterDocument
                 profile={profile}

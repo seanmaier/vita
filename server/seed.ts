@@ -135,6 +135,36 @@ const withoutHistory: ApplicationConfig = {
   language: 'en',
 };
 
+// A third application with a deliberately long CV (many skill groups plus a
+// long summary) to try the "doesn't fit one A4 page" warning (CVDocument /
+// useCvOverflow) right away, without having to pad out content by hand first.
+const overflowing: ApplicationConfig = {
+  id: 'langform-technologies',
+  company: 'Langform Technologies GmbH',
+  role: 'Senior .NET Backend Engineer (m/w/d)',
+  status: 'drafting',
+  language: 'de',
+  summaryOverride:
+    'Erfahrener Backend-Entwickler mit Schwerpunkt auf verteilten .NET-Systemen, Event-driven Architecture ' +
+    'und Cloud-nativen Deployments. Habe in den letzten Jahren mehrere Microservice-Landschaften von Grund auf ' +
+    'mitgestaltet, von der Datenmodellierung über Messaging bis zum Betrieb in Kubernetes. Lege großen Wert auf ' +
+    'Testbarkeit, Observability und sauber geschnittene Schnittstellen zwischen Teams und Services.',
+  skillGroupsOverride: [
+    { label: 'Backend', skills: ['C#', '.NET', 'ASP.NET Core', 'EF Core', 'REST APIs', 'gRPC'] },
+    { label: 'Frontend', skills: ['TypeScript', 'React', 'Next.js', 'Tailwind CSS'] },
+    {
+      label: 'Cloud & DevOps',
+      skills: ['Azure', '.NET Aspire', 'Docker', 'Kubernetes', 'GitHub Actions', 'Azure DevOps'],
+    },
+    { label: 'Daten', skills: ['PostgreSQL', 'SQLite', 'Redis', 'Elasticsearch'] },
+    { label: 'Messaging & Architektur', skills: ['RabbitMQ', 'Kafka', 'Domain Events', 'CQRS', 'Event Sourcing'] },
+    { label: 'Testing', skills: ['xUnit', 'Playwright', 'Testcontainers', 'BenchmarkDotNet'] },
+    { label: 'Sonstiges', skills: ['Linux', 'Git', 'Agile', 'Scrum'] },
+    { label: 'Observability', skills: ['OpenTelemetry', 'Grafana', 'Prometheus', 'Seq'] },
+    { label: 'Security', skills: ['OAuth2', 'OpenID Connect', 'JWT', 'Entra ID'] },
+  ],
+};
+
 // Job checks with their per-criterion breakdown (weights as in the priorities
 // template of /stellencheck), to try the breakdown on leads and fit badges.
 const rate = (...fulfilled: number[]): FitCriterion[] =>
@@ -236,7 +266,7 @@ transaction(() => {
   const userId = Number(lastInsertRowid);
 
   const current = history[history.length - 1].content;
-  saveApplicationList(userId, [{ ...base, status: 'drafting' }, withoutHistory, evaluated]);
+  saveApplicationList(userId, [{ ...base, status: 'drafting' }, withoutHistory, evaluated, overflowing]);
   saveSteps(userId, evaluated.id, [{ to: 'evaluated', date: null, recordedAt: null }]);
   const insertLead = db.prepare(
     `INSERT INTO job_leads (user_id, source, external_id, title, company, location, snippet, url, status, score, verdict, rated_at, rating)
@@ -278,3 +308,4 @@ transaction(() => {
 console.log(`Seed: created user "${USERNAME}" (password "${PASSWORD}") with sample applications.`);
 console.log(`      History demo: http://localhost:5173/application/${APP_ID}/edit → History`);
 console.log('      Criteria breakdown: http://localhost:5173/leads → Breakdown; fit badge tooltip on the dashboard');
+console.log(`      CV overflow warning demo: http://localhost:5173/application/${overflowing.id}`);

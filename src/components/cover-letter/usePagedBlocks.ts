@@ -1,14 +1,11 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { PAGE_CONTENT_HEIGHT_PX } from '../../utils/a4';
 
 export interface Block {
   key: string;
   node: ReactNode;
 }
-
-// 297mm A4 height minus 10mm top + 10mm bottom print padding, converted at the
-// same 794px/210mm scale the on-screen .doc-page width already uses.
-const PAGE_CONTENT_HEIGHT_PX = 1040;
 
 function samePages(a: string[][], b: string[][]): boolean {
   return (

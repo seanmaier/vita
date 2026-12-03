@@ -66,7 +66,7 @@ export function EditPreviewPanel({ application, profile, onApplyJson, className 
         <div className="flex-1 overflow-y-auto">
           <div className="py-6 px-3 sm:py-8 sm:px-5">
             <FitToWidth>
-              <CVDocument profile={profile} application={application} />
+              <CVDocument profile={profile} application={application} showOverflowWarning />
               {application.coverLetter && (
                 <CoverLetterDocument
                   profile={profile}

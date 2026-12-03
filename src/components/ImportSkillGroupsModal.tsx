@@ -109,7 +109,11 @@ export function ImportSkillGroupsModal({ application, profile, onApply, onClose 
         {previewGroups ? (
           <div className="flex-1 overflow-y-auto bg-[#0f1522]">
             <div className="py-8 px-5">
-              <CVDocument profile={profile} application={{ ...application, skillGroupsOverride: previewGroups }} />
+              <CVDocument
+                profile={profile}
+                application={{ ...application, skillGroupsOverride: previewGroups }}
+                showOverflowWarning
+              />
             </div>
           </div>
         ) : (

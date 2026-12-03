@@ -17,7 +17,7 @@ export function ApplicationConfigPreview({ config }: Props) {
         const profile = resolveApplicationProfile(config, baseProfiles, languages);
         return (
           <div className="py-8 px-5">
-            <CVDocument profile={profile} application={config} />
+            <CVDocument profile={profile} application={config} showOverflowWarning />
             {config.coverLetter && (
               <CoverLetterDocument
                 profile={profile}

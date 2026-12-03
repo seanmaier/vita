@@ -1,13 +1,21 @@
 import type React from 'react';
+import { useEffect, useRef } from 'react';
 import type { ApplicationConfig, Profile } from '#shared/types.ts';
 import { FONT_STACKS } from '../../utils/fonts';
 import { featuredProjects } from '../../utils/featuredProjects';
 import { joinLines } from '../../utils/lines';
+import { useCvOverflow } from './useCvOverflow';
+import type { CvBlock, CvOverflow } from './useCvOverflow';
+import { pxToMm } from '../../utils/a4';
 import '../../styles/document.css';
 
 interface Props {
   profile: Profile;
   application: ApplicationConfig;
+  /** Shows the A4 page-end line and an overflow warning — preview contexts only, never the hidden PDF export clone. */
+  showOverflowWarning?: boolean;
+  /** Notified whenever the measured overflow changes — lets callers gate the PDF export on it. */
+  onOverflowChange?: (overflow: CvOverflow) => void;
 }
 
 const LABELS = {
@@ -19,6 +27,8 @@ const LABELS = {
     profile: 'Profile',
     experience: 'Experience',
     projects: 'Projects',
+    overflowTitle: (mm: number) => `Doesn't fit one A4 page — about ${mm}mm too long.`,
+    overflowAffected: 'Affected:',
   },
   de: {
     contact: 'Kontakt',
@@ -28,6 +38,8 @@ const LABELS = {
     profile: 'Profil',
     experience: 'Berufserfahrung',
     projects: 'Projekte',
+    overflowTitle: (mm: number) => `Passt nicht auf eine A4-Seite – ca. ${mm}mm zu lang.`,
+    overflowAffected: 'Betroffen:',
   },
   sv: {
     contact: 'Kontakt',
@@ -37,10 +49,12 @@ const LABELS = {
     profile: 'Profil',
     experience: 'Arbetslivserfarenhet',
     projects: 'Projekt',
+    overflowTitle: (mm: number) => `Får inte plats på en A4-sida – cirka ${mm}mm för långt.`,
+    overflowAffected: 'Berör:',
   },
 } as const;
 
-export function CVDocument({ profile, application }: Props) {
+export function CVDocument({ profile, application, showOverflowWarning = false, onOverflowChange }: Props) {
   const t = LABELS[application.language ?? 'en'];
   const summary = application.summaryOverride ?? profile.summary;
 
@@ -52,8 +66,32 @@ export function CVDocument({ profile, application }: Props) {
     ? ({ '--font-sans': FONT_STACKS[application.font] } as React.CSSProperties)
     : undefined;
 
+  const asideRef = useRef<HTMLElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+
+  const asideBlocks: CvBlock[] = [
+    ...skillGroups.map((g) => ({ key: g.label, label: g.label })),
+    { key: 'education', label: t.education },
+    { key: 'languages', label: t.languages },
+    { key: 'interests', label: t.beyondWork },
+  ];
+  const mainBlocks: CvBlock[] = [
+    { key: 'summary', label: t.profile },
+    { key: 'experience', label: t.experience },
+    { key: 'projects', label: t.projects },
+  ];
+
+  const overflow = useCvOverflow(asideRef, mainRef, asideBlocks, mainBlocks, showOverflowWarning);
+
+  useEffect(() => {
+    onOverflowChange?.(overflow);
+  }, [overflow, onOverflowChange]);
+
   return (
     <div className="doc-page" style={fontStyle}>
+      {showOverflowWarning && overflow.overflowing && (
+        <div className="cv-overflow-line" style={{ top: overflow.pageEndPx }} />
+      )}
       <header className="cv-header">
         <div>
           <div className="cv-name">{profile.name}</div>
@@ -87,7 +125,7 @@ export function CVDocument({ profile, application }: Props) {
       </header>
 
       <div className="cv-body">
-        <aside>
+        <aside ref={asideRef}>
           {skillGroups.map((group) => (
             <div className="sidebar-section" key={group.label}>
               <span className="doc-label">{group.label}</span>
@@ -140,7 +178,7 @@ export function CVDocument({ profile, application }: Props) {
           </div>
         </aside>
 
-        <main>
+        <main ref={mainRef}>
           <section className="main-section">
             <span className="doc-label">{t.profile}</span>
             <p className="summary-text">{summary}</p>
@@ -191,6 +229,14 @@ export function CVDocument({ profile, application }: Props) {
           </section>
         </main>
       </div>
+
+      {showOverflowWarning && overflow.overflowing && (
+        <div className="cv-overflow-banner">
+          <strong>{t.overflowTitle(Math.round(pxToMm(overflow.overflowPx)))}</strong>
+          <br />
+          {t.overflowAffected} {overflow.labels.join(', ')}
+        </div>
+      )}
     </div>
   );
 }
