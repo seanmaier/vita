@@ -195,7 +195,9 @@ export const jobLeads = new Hono<{ Variables: { user: User } }>()
       sets.push(clause);
       params.push(value);
     };
-    if (status !== undefined) set('status = ?', status);
+    // Linking an application means the lead was applied to, unless the request says otherwise.
+    const newStatus = status ?? (applicationId ? 'applied' : undefined);
+    if (newStatus !== undefined) set('status = ?', newStatus);
     if (score !== undefined) {
       set('score = ?', score);
       sets.push(score === null ? 'rated_at = NULL' : "rated_at = datetime('now')");
