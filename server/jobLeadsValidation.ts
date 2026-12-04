@@ -14,7 +14,13 @@ export const LEAD_SOURCES = [
   'arbeitsagentur',
   'other',
 ] as const satisfies readonly JobLeadSource[];
-export const LEAD_STATUSES = ['new', 'rated', 'dismissed', 'applied'] as const satisfies readonly JobLeadStatus[];
+export const LEAD_STATUSES = [
+  'new',
+  'rated',
+  'interested',
+  'dismissed',
+  'applied',
+] as const satisfies readonly JobLeadStatus[];
 export const RATING_BASES = ['read', 'estimated'] as const satisfies readonly RatingBasis[];
 
 /** A trimmed string of min–max characters. */

@@ -172,7 +172,7 @@ export interface ApplicationConfig {
 }
 
 export type JobLeadSource = 'linkedin' | 'stepstone' | 'indeed' | 'glassdoor' | 'instaffo' | 'arbeitsagentur' | 'other';
-export type JobLeadStatus = 'new' | 'rated' | 'dismissed' | 'applied';
+export type JobLeadStatus = 'new' | 'rated' | 'interested' | 'dismissed' | 'applied';
 
 export interface JobLeadInput {
   source: JobLeadSource;

@@ -16,23 +16,44 @@ const FILTERS: { status: Filter; label: string }[] = [
   { status: 'dismissed', label: 'Dismissed' },
 ];
 
-// No "Mark as applied": a lead is applied by linking an application, whose status then counts.
-const OPEN_ACTIONS: LeadAction[] = [{ label: 'Dismiss', status: 'dismissed' }];
+/** The statuses a tab shows: leads marked as interested stay on top of the leads to decide, not on a tab of their own. */
+const STATUSES: Record<Filter, JobLeadStatus[]> = {
+  rated: ['interested', 'rated'],
+  new: ['new'],
+  dismissed: ['dismissed'],
+};
 
-/** A dismissed lead goes back to where it came from: rated if it has a score, else unrated. */
-const restoreAction = (lead: JobLead): LeadAction[] => [
-  { label: 'Restore', status: lead.score === null ? 'new' : 'rated' },
-];
+const fetchTab = async (filter: Filter): Promise<JobLead[]> =>
+  (await Promise.all(STATUSES[filter].map((s) => fetchLeads(s)))).flat();
+
+// No "Mark as applied": a lead is applied by linking an application, whose status then counts.
+const DISMISS: LeadAction = { label: 'Dismiss', status: 'dismissed', icon: '✕', tone: 'danger' };
+const OPEN_ACTIONS: LeadAction[] = [{ label: 'Interested', status: 'interested', icon: '☆', tone: 'accent' }, DISMISS];
+
+/** Where a lead goes back to: rated if it has a score, else unrated. */
+const undecided = (lead: JobLead): JobLeadStatus => (lead.score === null ? 'new' : 'rated');
+
+/** The actions a lead offers. */
+function actionsFor(lead: JobLead): LeadAction[] {
+  if (lead.status === 'dismissed') return [{ label: 'Restore', status: undecided(lead), icon: '↺', tone: 'neutral' }];
+  if (lead.status === 'interested') {
+    // The filled star takes the mark back.
+    return [{ label: 'Not interested', status: undecided(lead), icon: '★', tone: 'accent', pressed: true }, DISMISS];
+  }
+  return OPEN_ACTIONS;
+}
 
 const tabClass = (active: boolean) =>
   `font-mono text-[11px] bg-transparent border-0 border-b-2 px-3 py-2 cursor-pointer ${
     active ? 'border-accent text-accent' : 'border-transparent text-ink-3 hover:text-ink-invert'
   }`;
 
-const VERB: Partial<Record<JobLeadStatus, string>> = { dismissed: 'Dismissed' };
+const VERB: Partial<Record<JobLeadStatus, string>> = { dismissed: 'Dismissed', interested: 'Interested' };
 
 interface Counts {
+  /** Rated and interested leads together: everything on "To decide". */
   rated: number;
+  interested: number;
   new: number;
   estimated: number;
 }
@@ -55,8 +76,10 @@ const message = (e: unknown, fallback: string) => (e instanceof Error ? e.messag
 
 function Summary({ counts }: { counts: Counts | null }) {
   if (!counts) return null;
-  const parts = [`${counts.rated} to decide`, `${counts.new} unrated`];
-  if (counts.estimated) parts.push(`${counts.estimated} of them estimated`);
+  const parts = [`${counts.rated} to decide`];
+  if (counts.interested) parts.push(`${counts.interested} of them interested`);
+  if (counts.estimated) parts.push(`${counts.estimated} estimated`);
+  parts.push(`${counts.new} unrated`);
   return <p className="font-mono text-[11px] text-ink-3 m-0 mb-4">{parts.join(' · ')}</p>;
 }
 
@@ -79,7 +102,8 @@ function GroupSection({
 }) {
   const heading = (
     <span className="font-mono text-[12px] text-ink-invert">
-      {group.label} <span className="text-ink-3">({leads.length})</span>
+      <span className={group.group === 'interested' ? 'text-accent' : undefined}>{group.label}</span>{' '}
+      <span className="text-ink-3">({leads.length})</span>
       <span className="text-ink-3 text-[11px] ml-2">{group.hint}</span>
     </span>
   );
@@ -89,8 +113,9 @@ function GroupSection({
         <LeadRow
           key={lead.id}
           lead={lead}
-          actions={OPEN_ACTIONS}
+          actions={actionsFor(lead)}
           applications={applications}
+          highlight={lead.status === 'interested'}
           onAction={(status) => onAction(lead, status)}
           onLink={(applicationId) => onLink(lead, applicationId)}
         />
@@ -137,12 +162,13 @@ export function LeadsPage() {
   const applications = useMemo(() => (appRecords ?? []).map(effectiveApp).filter((a) => !a.deletedAt), [appRecords]);
 
   const refreshCounts = useCallback(() => {
-    Promise.all([fetchLeads('rated'), fetchLeads('new')])
-      .then(([rated, unrated]) =>
+    Promise.all([fetchTab('rated'), fetchLeads('new')])
+      .then(([toDecide, unrated]) =>
         setCounts({
-          rated: rated.length,
+          rated: toDecide.length,
+          interested: toDecide.filter((l) => l.status === 'interested').length,
           new: unrated.length,
-          estimated: rated.filter((l) => l.basis === 'estimated').length,
+          estimated: toDecide.filter((l) => l.basis === 'estimated').length,
         }),
       )
       .catch(() => setCounts(null));
@@ -155,7 +181,7 @@ export function LeadsPage() {
     setLeads(null);
     setLoadError(null);
     setActionError(null);
-    fetchLeads(filter)
+    fetchTab(filter)
       .then((list) => {
         if (!cancelled) setLeads(sortFor(filter, list));
       })
@@ -173,11 +199,17 @@ export function LeadsPage() {
     setLeads((cur) => cur && sortFor(from, [...cur.filter((l) => !back.some((b) => b.id === l.id)), ...back]));
   };
 
-  // Takes the leads out right away and puts back those the server refuses.
+  // Changes the leads right away and puts back those the server refuses. A lead
+  // that still belongs on the tab (e.g. one marked as interested) stays and moves up.
   const move = async (moved: JobLead[], patch: Partial<Pick<JobLead, 'status' | 'applicationId'>>, what: string) => {
     const from = filter;
     setActionError(null);
-    setLeads((cur) => cur && cur.filter((l) => !moved.some((m) => m.id === l.id)));
+    const stays = patch.status !== undefined && STATUSES[from].includes(patch.status);
+    setLeads((cur) => {
+      if (!cur) return cur;
+      const rest = cur.filter((l) => !moved.some((m) => m.id === l.id));
+      return stays ? sortFor(from, [...rest, ...moved.map((l) => ({ ...l, ...patch }))]) : rest;
+    });
     const saving = Promise.allSettled(moved.map((l) => updateLead(l.id, patch)));
     setUndoable({ message: what, before: moved, saving });
     const results = await saving;
@@ -202,7 +234,7 @@ export function LeadsPage() {
       await Promise.all(before.map((l) => updateLead(l.id, { status: l.status, applicationId: l.applicationId })));
       putBack(
         from,
-        before.filter((l) => l.status === from),
+        before.filter((l) => STATUSES[from].includes(l.status)),
       );
     } catch (e) {
       setActionError(message(e, 'Undoing failed.'));
@@ -210,8 +242,10 @@ export function LeadsPage() {
     refreshCounts();
   };
 
-  const onAction = (lead: JobLead, status: JobLeadStatus) =>
-    void move([lead], { status }, `${VERB[status] ?? 'Restored'}: ${lead.title}`);
+  const onAction = (lead: JobLead, status: JobLeadStatus) => {
+    const verb = lead.status === 'interested' && status !== 'dismissed' ? 'Not interested' : VERB[status];
+    void move([lead], { status }, `${verb ?? 'Restored'}: ${lead.title}`);
+  };
 
   const onLink = (lead: JobLead, applicationId: string) =>
     void move([lead], { status: 'applied', applicationId }, `Linked to application: ${lead.title}`);
@@ -288,7 +322,7 @@ export function LeadsPage() {
             <LeadRow
               key={lead.id}
               lead={lead}
-              actions={filter === 'dismissed' ? restoreAction(lead) : OPEN_ACTIONS}
+              actions={actionsFor(lead)}
               applications={applications}
               onAction={(status) => onAction(lead, status)}
               onLink={(applicationId) => onLink(lead, applicationId)}
