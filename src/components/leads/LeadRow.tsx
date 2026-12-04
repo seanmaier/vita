@@ -1,6 +1,9 @@
-import type { JobLead, JobLeadStatus } from '#shared/types.ts';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import type { ApplicationConfig, JobLead, JobLeadStatus } from '#shared/types.ts';
 import { CriteriaBreakdown } from '../CriteriaBreakdown';
 import { CHECK_SCORE, WORTH_SCORE } from '../../utils/leadTriage';
+import { LinkApplicationDialog } from './LinkApplicationDialog';
 
 export interface LeadAction {
   label: string;
@@ -37,12 +40,18 @@ function ScoreBadge({ lead }: { lead: JobLead }) {
 export function LeadRow({
   lead,
   actions,
+  applications,
   onAction,
+  onLink,
 }: {
   lead: JobLead;
   actions: LeadAction[];
+  /** Existing applications to offer in "Link existing" (trashed ones excluded by the caller). */
+  applications: ApplicationConfig[];
   onAction: (status: JobLeadStatus) => void;
+  onLink: (applicationId: string) => void;
 }) {
+  const [linking, setLinking] = useState(false);
   const meta = [lead.company, lead.location, lead.source].filter(Boolean).join(' · ');
   return (
     <li className="bg-surface border border-rule rounded-[5px] px-4 py-3 flex flex-col gap-2">
@@ -85,6 +94,32 @@ export function LeadRow({
         >
           Open posting ↗
         </a>
+        {lead.applicationId ? (
+          <Link
+            className="font-mono text-[11px] text-accent no-underline hover:underline mr-1"
+            to={`/application/${encodeURIComponent(lead.applicationId)}`}
+          >
+            View application ↗
+          </Link>
+        ) : (
+          <>
+            <Link
+              className={actionButton}
+              aria-label={`Create application: ${lead.title}`}
+              to={{ pathname: '/application/new', search: `leadId=${lead.id}` }}
+            >
+              Create application
+            </Link>
+            <button
+              className={actionButton}
+              type="button"
+              aria-label={`Link existing: ${lead.title}`}
+              onClick={() => setLinking(true)}
+            >
+              Link existing
+            </button>
+          </>
+        )}
         {actions.map((a) => (
           <button
             key={a.status}
@@ -97,6 +132,17 @@ export function LeadRow({
           </button>
         ))}
       </div>
+      {linking && (
+        <LinkApplicationDialog
+          lead={lead}
+          applications={applications}
+          onLink={(applicationId) => {
+            setLinking(false);
+            onLink(applicationId);
+          }}
+          onClose={() => setLinking(false)}
+        />
+      )}
     </li>
   );
 }

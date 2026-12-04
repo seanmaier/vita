@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { fetchLeads, updateLead } from '../utils/api';
-import type { JobLead, JobLeadStatus } from '#shared/types.ts';
+import type { ApplicationConfig, JobLead, JobLeadStatus } from '#shared/types.ts';
+import { effectiveApp, useApplications } from '../api/applications';
 import { LeadListSkeleton } from '../components/Skeleton';
 import { actionButton, LeadRow, type LeadAction } from '../components/leads/LeadRow';
 import { UndoBar } from '../components/leads/UndoBar';
@@ -65,13 +66,17 @@ function GroupSection({
   group,
   leads,
   onlyGroup,
+  applications,
   onAction,
+  onLink,
   onDismissAll,
 }: {
   group: (typeof TRIAGE_GROUPS)[number];
   leads: JobLead[];
   onlyGroup: boolean;
+  applications: ApplicationConfig[];
   onAction: (lead: JobLead, status: JobLeadStatus) => void;
+  onLink: (lead: JobLead, applicationId: string) => void;
   onDismissAll: () => void;
 }) {
   const heading = (
@@ -83,7 +88,14 @@ function GroupSection({
   const list = (
     <ul className="list-none p-0 m-0 mt-2 flex flex-col gap-2">
       {leads.map((lead) => (
-        <LeadRow key={lead.id} lead={lead} actions={OPEN_ACTIONS} onAction={(status) => onAction(lead, status)} />
+        <LeadRow
+          key={lead.id}
+          lead={lead}
+          actions={OPEN_ACTIONS}
+          applications={applications}
+          onAction={(status) => onAction(lead, status)}
+          onLink={(applicationId) => onLink(lead, applicationId)}
+        />
       ))}
     </ul>
   );
@@ -123,6 +135,9 @@ export function LeadsPage() {
   const filterRef = useRef(filter);
   filterRef.current = filter;
 
+  const { data: appRecords } = useApplications();
+  const applications = useMemo(() => (appRecords ?? []).map(effectiveApp).filter((a) => !a.deletedAt), [appRecords]);
+
   const refreshCounts = useCallback(() => {
     Promise.all([fetchLeads('rated'), fetchLeads('new')])
       .then(([rated, unrated]) =>
@@ -161,11 +176,11 @@ export function LeadsPage() {
   };
 
   // Takes the leads out right away and puts back those the server refuses.
-  const move = async (moved: JobLead[], status: JobLeadStatus, what: string) => {
+  const move = async (moved: JobLead[], patch: Partial<Pick<JobLead, 'status' | 'applicationId'>>, what: string) => {
     const from = filter;
     setActionError(null);
     setLeads((cur) => cur && cur.filter((l) => !moved.some((m) => m.id === l.id)));
-    const saving = Promise.allSettled(moved.map((l) => updateLead(l.id, { status })));
+    const saving = Promise.allSettled(moved.map((l) => updateLead(l.id, patch)));
     setUndoable({ message: what, before: moved, saving });
     const results = await saving;
     const failed = moved.filter((_, i) => results[i].status === 'rejected');
@@ -186,7 +201,7 @@ export function LeadsPage() {
     const from = filter;
     try {
       await saving;
-      await Promise.all(before.map((l) => updateLead(l.id, { status: l.status })));
+      await Promise.all(before.map((l) => updateLead(l.id, { status: l.status, applicationId: l.applicationId })));
       putBack(
         from,
         before.filter((l) => l.status === from),
@@ -198,7 +213,10 @@ export function LeadsPage() {
   };
 
   const onAction = (lead: JobLead, status: JobLeadStatus) =>
-    void move([lead], status, `${VERB[status] ?? 'Restored'}: ${lead.title}`);
+    void move([lead], { status }, `${VERB[status] ?? 'Restored'}: ${lead.title}`);
+
+  const onLink = (lead: JobLead, applicationId: string) =>
+    void move([lead], { status: 'applied', applicationId }, `Linked to application: ${lead.title}`);
 
   const hideUndo = useCallback(() => setUndoable(null), []);
 
@@ -253,9 +271,15 @@ export function LeadsPage() {
               group={g}
               leads={groups[g.group as TriageGroup]}
               onlyGroup={filled.length === 1}
+              applications={applications}
               onAction={onAction}
+              onLink={onLink}
               onDismissAll={() =>
-                void move(groups.unlikely, 'dismissed', `Dismissed ${groups.unlikely.length} unlikely leads`)
+                void move(
+                  groups.unlikely,
+                  { status: 'dismissed' },
+                  `Dismissed ${groups.unlikely.length} unlikely leads`,
+                )
               }
             />
           ))}
@@ -267,7 +291,9 @@ export function LeadsPage() {
               key={lead.id}
               lead={lead}
               actions={filter === 'dismissed' ? restoreAction(lead) : OPEN_ACTIONS}
+              applications={applications}
               onAction={(status) => onAction(lead, status)}
+              onLink={(applicationId) => onLink(lead, applicationId)}
             />
           ))}
         </ul>

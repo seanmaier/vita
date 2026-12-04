@@ -173,6 +173,12 @@ export const jobLeads = new Hono<{ Variables: { user: User } }>()
           .all(userId, status, limit)) as unknown as LeadRow[];
     return c.json(rows.map(toLead));
   })
+  .get('/:id', (c) => {
+    const userId = c.get('user').id;
+    const id = Number(c.req.param('id'));
+    const lead = Number.isInteger(id) ? findLead(userId, id) : null;
+    return lead ? c.json(lead) : c.json({ error: 'No such job lead.' }, 404);
+  })
   .patch('/:id', jsonBody(PATCH_FIELDS), async (c) => {
     const body = c.req.valid('json');
     const result = validatePatch(body);

@@ -195,6 +195,20 @@ const evaluated: ApplicationConfig = {
   },
 };
 
+// The application a lead was turned into (see /leads → "Create application"), to
+// try the link back ("View application") right away instead of only the fresh
+// "Create application" action the other leads below still offer.
+const LINKED_LEAD_APP_ID = 'elbtech-solutions';
+
+const linkedApp: ApplicationConfig = {
+  id: LINKED_LEAD_APP_ID,
+  company: 'Elbtech Solutions',
+  role: 'Backend Entwickler .NET (m/w/d)',
+  status: 'sent',
+  language: 'de',
+  url: 'https://example.com/jobs/seed-1',
+};
+
 const leads: {
   externalId: string;
   title: string;
@@ -204,6 +218,7 @@ const leads: {
   criteria?: FitCriterion[];
   exclusion?: string;
   snippet?: string;
+  applicationId?: string;
 }[] = [
   {
     externalId: 'seed-1',
@@ -212,6 +227,7 @@ const leads: {
     score: 78,
     verdict: 'Passt gut: .NET-Backend, 2 Tage Büro in Hamburg.',
     criteria: rate(100, 75, 100, 75, 50, 75, 50, 50),
+    applicationId: LINKED_LEAD_APP_ID,
   },
   {
     externalId: 'seed-2',
@@ -266,11 +282,15 @@ transaction(() => {
   const userId = Number(lastInsertRowid);
 
   const current = history[history.length - 1].content;
-  saveApplicationList(userId, [{ ...base, status: 'drafting' }, withoutHistory, evaluated, overflowing]);
+  saveApplicationList(userId, [{ ...base, status: 'drafting' }, withoutHistory, evaluated, overflowing, linkedApp]);
   saveSteps(userId, evaluated.id, [{ to: 'evaluated', date: null, recordedAt: null }]);
+  saveSteps(userId, linkedApp.id, [
+    { to: 'drafting', date: null, recordedAt: null },
+    { to: 'sent', date: new Date(Date.now() - 2 * DAY).toISOString().slice(0, 10), recordedAt: null },
+  ]);
   const insertLead = db.prepare(
-    `INSERT INTO job_leads (user_id, source, external_id, title, company, location, snippet, url, status, score, verdict, rated_at, rating)
-     VALUES (?, 'arbeitsagentur', ?, ?, ?, 'Hamburg', ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO job_leads (user_id, source, external_id, title, company, location, snippet, url, status, score, verdict, rated_at, rating, application_id)
+     VALUES (?, 'arbeitsagentur', ?, ?, ?, 'Hamburg', ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   for (const l of leads) {
     // Leads without a breakdown get their basis from the verdict (server/jobLeads.ts).
@@ -285,11 +305,12 @@ transaction(() => {
       l.company,
       l.snippet ?? null,
       `https://example.com/jobs/${l.externalId}`,
-      rated ? 'rated' : 'new',
+      l.applicationId ? 'applied' : rated ? 'rated' : 'new',
       l.score,
       l.verdict,
       rated ? new Date().toISOString().slice(0, 19).replace('T', ' ') : null,
       rating,
+      l.applicationId ?? null,
     );
   }
   setSavedEdits(userId, APP_ID, current);
@@ -309,3 +330,7 @@ console.log(`Seed: created user "${USERNAME}" (password "${PASSWORD}") with samp
 console.log(`      History demo: http://localhost:5173/application/${APP_ID}/edit → History`);
 console.log('      Criteria breakdown: http://localhost:5173/leads → Breakdown; fit badge tooltip on the dashboard');
 console.log(`      CV overflow warning demo: http://localhost:5173/application/${overflowing.id}`);
+console.log(
+  '      Lead ↔ application link demo: http://localhost:5173/leads → Elbtech Solutions has "View application", ' +
+    'the others still offer "Create application"',
+);
