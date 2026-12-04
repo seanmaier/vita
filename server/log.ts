@@ -73,12 +73,27 @@ export function clientIp(c: Context): string | undefined {
   }
 }
 
-/** The fields that tie an event to the request it happened in. */
+/**
+ * The fields that tie an event to the request it happened in. `auth` tells a
+ * browser session from an API token acting for the same user; for a token,
+ * its name and scope say which one, never its secret.
+ */
 export function requestFields(c: Context): LogFields {
-  // Typed loosely so every router's Context fits; both values may be unset.
+  // Typed loosely so every router's Context fits; all values may be unset.
   const user = c.get('user') as User | undefined;
+  const apiToken = c.get('apiToken') as string | undefined;
+  const tokenScope = c.get('tokenScope') as string | undefined;
   const requestId = c.get('requestId') as string | undefined;
-  return { method: c.req.method, path: c.req.path, user: user?.username, ip: clientIp(c), rid: requestId };
+  return {
+    method: c.req.method,
+    path: c.req.path,
+    user: user?.username,
+    auth: apiToken !== undefined ? 'token' : user ? 'session' : undefined,
+    token: apiToken,
+    scope: tokenScope,
+    ip: clientIp(c),
+    rid: requestId,
+  };
 }
 
 /**

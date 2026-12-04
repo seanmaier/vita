@@ -4,6 +4,7 @@ import { getCookie, setCookie } from 'hono/cookie';
 import { createMiddleware } from 'hono/factory';
 import { createSession, getApiToken, getSessionUser, SESSION_TTL_MS, tokenAllows, type User } from './auth.ts';
 import type { V1Env } from './http.ts';
+import { log, requestFields } from './log.ts';
 
 export const SESSION_COOKIE = 'session';
 
@@ -41,13 +42,19 @@ export const requireUserOrToken = createMiddleware<V1Env>(async (c, next) => {
   if (auth !== undefined) {
     const match = /^Bearer\s+(\S+)$/i.exec(auth);
     const found = match ? getApiToken(match[1]) : null;
-    if (!found) return c.json({ error: 'Invalid API token.' }, 401);
-    if (!tokenAllows(found.scope, c.req.method, c.req.path)) {
-      return c.json({ error: 'This token may not call this endpoint.' }, 403);
+    if (!found) {
+      // Only whether it looked like one of ours, never the value itself.
+      log.warn('Invalid API token', { ...requestFields(c), reason: match ? 'unknown' : 'malformed' });
+      return c.json({ error: 'Invalid API token.' }, 401);
     }
+    // Set before the scope check, so a refused call is logged with the token that made it.
     c.set('user', found.user);
     c.set('tokenScope', found.scope);
     c.set('apiToken', found.tokenName);
+    if (!tokenAllows(found.scope, c.req.method, c.req.path)) {
+      log.warn('Token scope denied', requestFields(c));
+      return c.json({ error: 'This token may not call this endpoint.' }, 403);
+    }
     return next();
   }
   return requireUser(c, next);

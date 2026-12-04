@@ -102,6 +102,61 @@ describe('CSRF', () => {
   });
 });
 
+/** Runs the request and returns every log line it wrote, stdout and stderr alike. */
+async function logLinesOf(request: () => Promise<unknown>): Promise<string[]> {
+  const lines: string[] = [];
+  const capture = (chunk: unknown) => (lines.push(String(chunk)), true);
+  vi.spyOn(process.stdout, 'write').mockImplementation(capture);
+  vi.spyOn(process.stderr, 'write').mockImplementation(capture);
+  try {
+    await request();
+  } finally {
+    vi.restoreAllMocks();
+  }
+  return lines;
+}
+
+describe('logging who acted', () => {
+  it('marks a browser call as a session', async () => {
+    const user = await createUser();
+    const cookie = await sessionCookie(user.username);
+    const lines = await logLinesOf(() => app.request('/api/v1/me', { headers: { cookie } }));
+    const access = lines.find((line) => line.includes('msg=request'));
+    expect(access).toContain(`user=${user.username} auth=session`);
+    expect(access).not.toContain('token=');
+  });
+
+  it('names the token and its scope, never its secret', async () => {
+    const user = await createUser();
+    const token = tokenFor(user.id, 'full');
+    const lines = await logLinesOf(() => app.request('/api/v1/me', { headers: { authorization: `Bearer ${token}` } }));
+    const access = lines.find((line) => line.includes('msg=request'));
+    expect(access).toMatch(new RegExp(`user=${user.username} auth=token token=token-\\d+ scope=full`));
+    expect(lines.join('')).not.toContain(token);
+  });
+
+  it('warns about an unknown or malformed token without logging it', async () => {
+    const unknown = await logLinesOf(() =>
+      app.request('/api/v1/me', { headers: { authorization: 'Bearer jat_guessed' } }),
+    );
+    expect(unknown.find((line) => line.includes('msg="Invalid API token"'))).toContain('reason=unknown');
+    expect(unknown.join('')).not.toContain('jat_guessed');
+
+    const malformed = await logLinesOf(() => app.request('/api/v1/me', { headers: { authorization: 'Basic abc' } }));
+    expect(malformed.find((line) => line.includes('msg="Invalid API token"'))).toContain('reason=malformed');
+  });
+
+  it('warns when a token calls outside its scope, naming the token', async () => {
+    const user = await createUser();
+    const authorization = `Bearer ${tokenFor(user.id, 'job-leads:radar')}`;
+    const lines = await logLinesOf(() => app.request('/api/v1/applications', { headers: { authorization } }));
+    const denied = lines.find((line) => line.includes('msg="Token scope denied"'));
+    expect(denied).toMatch(/auth=token token=token-\d+ scope=job-leads:radar/);
+    expect(denied).toContain('path=/api/v1/applications');
+    expect(lines.find((line) => line.includes('msg=request'))).toContain('status=403');
+  });
+});
+
 describe('API tokens', () => {
   it('authenticates /api/v1 with a bearer token, and rejects an unknown one', async () => {
     const user = await createUser();
