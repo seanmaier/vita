@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import type { ApplicationConfig, JobLead, JobLeadStatus } from '#shared/types.ts';
 import { CriteriaBreakdown } from '../CriteriaBreakdown';
 import { CHECK_SCORE, WORTH_SCORE } from '../../utils/leadTriage';
+import { CopyLeadId } from './CopyLeadId';
 import { LinkApplicationDialog } from './LinkApplicationDialog';
 
 export interface LeadAction {
@@ -69,7 +70,7 @@ export function LeadRow({
             </a>
           </h3>
           <p className="font-mono text-[11px] text-ink-3 break-words m-0 mt-0.5">
-            {meta}
+            <CopyLeadId id={lead.id} /> {meta}
             {lead.basis === 'estimated' && <span className="ml-2 text-ink-2">· estimated</span>}
           </p>
         </div>
