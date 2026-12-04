@@ -186,7 +186,8 @@ export const jobLeads = new Hono<{ Variables: { user: User } }>()
 
     const userId = c.get('user').id;
     const id = Number(c.req.param('id'));
-    if (!Number.isInteger(id) || !findLead(userId, id)) return c.json({ error: 'No such job lead.' }, 404);
+    const current = Number.isInteger(id) ? findLead(userId, id) : null;
+    if (!current) return c.json({ error: 'No such job lead.' }, 404);
 
     const { status, score, verdict, applicationId, criteria, exclusion, basis } = result.value;
     const sets: string[] = [];
@@ -195,8 +196,9 @@ export const jobLeads = new Hono<{ Variables: { user: User } }>()
       sets.push(clause);
       params.push(value);
     };
-    // Linking an application means the lead was applied to, unless the request says otherwise.
-    const newStatus = status ?? (applicationId ? 'applied' : undefined);
+    // A linked lead is always applied: from then on the application's status is what counts.
+    const linked = applicationId === undefined ? current.applicationId !== null : applicationId !== null;
+    const newStatus = linked ? 'applied' : status;
     if (newStatus !== undefined) set('status = ?', newStatus);
     if (score !== undefined) {
       set('score = ?', score);

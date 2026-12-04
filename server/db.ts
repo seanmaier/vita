@@ -103,6 +103,7 @@ export function migrate(): void {
   // Admins may create the worker token scopes. Everyone who predates roles is a
   // regular user; admins are made only with the CLI (server/cli.ts admin).
   addColumn('users', 'role', "TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin'))");
+  markLinkedLeadsApplied();
   // Works on the kv rows of a database from before tables (see server/data/migrate.ts).
   if (hasKvTable() && !db.prepare("SELECT 1 FROM meta WHERE key = 'kv_moved_at'").get()) migrateStatusHistories();
 }
@@ -121,6 +122,17 @@ function addColumn(table: string, column: string, definition: string): void {
   if (columns.some((c) => c.name === column)) return;
   db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
   log.info('Migration applied', { table, column });
+}
+
+/**
+ * A lead linked to an application is applied; leads linked through the API
+ * before that was enforced kept their old status and still showed on /leads.
+ */
+function markLinkedLeadsApplied(): void {
+  const { changes } = db
+    .prepare("UPDATE job_leads SET status = 'applied' WHERE application_id IS NOT NULL AND status != 'applied'")
+    .run();
+  if (changes) log.info('Migration applied', { migration: 'linked-leads-applied', rows: Number(changes) });
 }
 
 function parseJsonValue<T>(raw: string | undefined): T | null {

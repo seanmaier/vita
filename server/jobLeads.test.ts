@@ -153,7 +153,7 @@ test('PATCH rates a lead and stamps ratedAt', async () => {
   expect(cleared.applicationId).toBe('abc');
 });
 
-test('linking an application marks the lead as applied unless a status is given', async () => {
+test('a linked lead is always applied, whatever status the request sends', async () => {
   const app = testApp(createTestUser());
   await post(app, { leads: [lead(1), lead(2)] });
   const [second, first] = (await (await app.request('/api/v1/job-leads')).json()) as { id: number }[];
@@ -171,8 +171,18 @@ test('linking an application marks the lead as applied unless a status is given'
     string,
     unknown
   >;
-  expect(explicit.status).toBe('rated');
+  expect(explicit.status).toBe('applied');
   expect(explicit.applicationId).toBe('app-2');
+
+  const stillLinked = (await (await patch(app, second.id, { status: 'rated' })).json()) as Record<string, unknown>;
+  expect(stillLinked.status).toBe('applied');
+
+  const undone = (await (await patch(app, second.id, { status: 'rated', applicationId: null })).json()) as Record<
+    string,
+    unknown
+  >;
+  expect(undone.status).toBe('rated');
+  expect(undone.applicationId).toBe(null);
 });
 
 test('GET /:id returns a single lead, scoped to its owner, and 404s otherwise', async () => {
