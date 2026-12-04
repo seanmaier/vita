@@ -5,13 +5,34 @@ import { CriteriaBreakdown } from '../CriteriaBreakdown';
 import { CHECK_SCORE, WORTH_SCORE } from '../../utils/leadTriage';
 import { CopyLeadId } from './CopyLeadId';
 import { LeadDates } from './LeadDates';
+import { LeadMoreMenu } from './LeadMoreMenu';
 import { LeadVerdict } from './LeadVerdict';
 import { LinkApplicationDialog } from './LinkApplicationDialog';
 
+/** A decision on a lead, shown as an icon button; the label is its tooltip and accessible name. */
 export interface LeadAction {
   label: string;
   status: JobLeadStatus;
+  icon: string;
+  /** The colour it takes on hover (and always, when pressed). */
+  tone: 'accent' | 'danger' | 'neutral';
+  /** Whether the lead already is what the button stands for, e.g. the filled star of an interested lead. */
+  pressed?: boolean;
 }
+
+const TONE: Record<LeadAction['tone'], { hover: string; on: string }> = {
+  accent: { hover: 'hover:text-accent hover:border-accent', on: 'text-accent border-accent' },
+  danger: { hover: 'hover:text-status-rejected hover:border-status-rejected', on: 'text-status-rejected' },
+  neutral: { hover: 'hover:text-ink-invert hover:border-ink-2', on: 'text-ink-invert' },
+};
+
+const iconButton = (action: LeadAction) =>
+  `font-mono text-[14px] leading-none w-8 h-7 flex items-center justify-center bg-transparent border rounded cursor-pointer transition-colors duration-150 ${
+    action.pressed ? TONE[action.tone].on : 'text-ink-3 border-rule'
+  } ${TONE[action.tone].hover}`;
+
+const primaryButton =
+  'font-mono text-[11px] bg-transparent border border-accent text-accent rounded px-2.5 py-1 no-underline cursor-pointer transition-colors duration-150 hover:bg-accent hover:text-bg';
 
 const ESTIMATED_TITLE = "Estimated: the posting wasn't readable, so only title, company and location were rated";
 
@@ -46,6 +67,7 @@ export function LeadRow({
   applications,
   onAction,
   onLink,
+  highlight = false,
 }: {
   lead: JobLead;
   actions: LeadAction[];
@@ -53,11 +75,17 @@ export function LeadRow({
   applications: ApplicationConfig[];
   onAction: (status: JobLeadStatus) => void;
   onLink: (applicationId: string) => void;
+  /** Makes the row glow, for a lead marked as interested. */
+  highlight?: boolean;
 }) {
   const [linking, setLinking] = useState(false);
   const meta = [lead.company, lead.location, lead.source].filter(Boolean).join(' · ');
   return (
-    <li className="bg-surface border border-rule rounded-[5px] px-4 py-3 flex flex-col gap-2">
+    <li
+      className={`bg-surface border rounded-[5px] px-4 py-3 flex flex-col gap-2 ${
+        highlight ? 'border-accent shadow-[0_0_14px_-3px_var(--color-accent)]' : 'border-rule'
+      }`}
+    >
       <div className="flex items-start gap-3">
         <ScoreBadge lead={lead} />
         <div className="min-w-0 flex-1">
@@ -105,36 +133,35 @@ export function LeadRow({
           >
             View application ↗
           </Link>
-        ) : (
-          <>
-            <Link
-              className={actionButton}
-              aria-label={`Create application: ${lead.title}`}
-              to={{ pathname: '/application/new', search: `leadId=${lead.id}` }}
-            >
-              Create application
-            </Link>
+        ) : null}
+        <div className="ml-auto flex items-center gap-1.5">
+          {!lead.applicationId && (
+            <>
+              <Link
+                className={primaryButton}
+                aria-label={`Create application: ${lead.title}`}
+                to={{ pathname: '/application/new', search: `leadId=${lead.id}` }}
+              >
+                + Create application
+              </Link>
+              <LeadMoreMenu title={lead.title} items={[{ label: 'Link existing', onSelect: () => setLinking(true) }]} />
+            </>
+          )}
+          {actions.length > 0 && <span className="w-px h-5 bg-rule mx-1" aria-hidden="true" />}
+          {actions.map((a) => (
             <button
-              className={actionButton}
+              key={a.label}
+              className={iconButton(a)}
               type="button"
-              aria-label={`Link existing: ${lead.title}`}
-              onClick={() => setLinking(true)}
+              title={a.label}
+              aria-label={`${a.label}: ${lead.title}`}
+              aria-pressed={a.pressed}
+              onClick={() => onAction(a.status)}
             >
-              Link existing
+              {a.icon}
             </button>
-          </>
-        )}
-        {actions.map((a) => (
-          <button
-            key={a.status}
-            className={actionButton}
-            type="button"
-            aria-label={`${a.label}: ${lead.title}`}
-            onClick={() => onAction(a.status)}
-          >
-            {a.label}
-          </button>
-        ))}
+          ))}
+        </div>
       </div>
       {linking && (
         <LinkApplicationDialog

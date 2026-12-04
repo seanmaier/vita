@@ -38,4 +38,8 @@ test('the lead migrations add the rating and snippet columns, keep old leads and
   expect({ ...row }).toEqual({ score: 71, verdict: 'Passt', rating: null });
   const linked = db.prepare("SELECT status FROM job_leads WHERE external_id = 'e2'").get();
   expect({ ...linked }).toEqual({ status: 'applied' });
+  // The rebuilt table takes the new status and keeps its constraints.
+  db.prepare("UPDATE job_leads SET status = 'interested' WHERE external_id = 'e1'").run();
+  expect(() => db.prepare("UPDATE job_leads SET status = 'bogus' WHERE external_id = 'e1'").run()).toThrow();
+  expect({ ...db.prepare('SELECT COUNT(*) AS n FROM job_leads').get() }).toEqual({ n: 2 });
 });

@@ -75,7 +75,7 @@ describe('LeadsPage', () => {
     expect(section('Check').getByText('Go Backend Junior')).toBeInTheDocument();
     expect(section('Check').getByText('~75%')).toBeInTheDocument();
     expect(section('Unlikely').getByText('Excluded: Direkte Arbeit mit SAP')).toBeInTheDocument();
-    expect(await screen.findByText('4 to decide · 1 unrated · 2 of them estimated')).toBeInTheDocument();
+    expect(await screen.findByText('4 to decide · 2 estimated · 1 unrated')).toBeInTheDocument();
   });
 
   it('dismisses a lead and brings it back with undo', async () => {
@@ -94,7 +94,8 @@ describe('LeadsPage', () => {
       { id: 'acme', company: 'Acme', role: 'Backend Engineer', status: 'drafting', url: 'https://www.example.com/1/' },
     ]);
     renderPage();
-    await userEvent.click(await screen.findByRole('button', { name: 'Link existing: Backend Developer C#' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'More actions: Backend Developer C#' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Link existing: Backend Developer C#' }));
     await userEvent.click(await screen.findByRole('button', { name: /Acme/ }));
     expect(updateLead).toHaveBeenLastCalledWith(1, { status: 'applied', applicationId: 'acme' });
     expect(screen.queryByText('Backend Developer C#')).not.toBeInTheDocument();
@@ -106,6 +107,19 @@ describe('LeadsPage', () => {
     expect(screen.queryByRole('region', { name: 'Unlikely' })).not.toBeInTheDocument();
     expect(store.filter((l) => l.status === 'dismissed').map((l) => l.id)).toEqual([3, 4]);
     expect(screen.getByRole('status')).toHaveTextContent('Dismissed 2 unlikely leads');
+  });
+
+  it('moves a lead marked as interested to the top of the leads to decide and back', async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Interested: Go Backend Junior' }));
+    expect(updateLead).toHaveBeenLastCalledWith(2, { status: 'interested' });
+    expect(section('Interested').getByText('Go Backend Junior')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Check' })).not.toBeInTheDocument();
+    expect(await screen.findByText('4 to decide · 1 of them interested · 2 estimated · 1 unrated')).toBeInTheDocument();
+    await userEvent.click(section('Interested').getByRole('button', { name: 'Not interested: Go Backend Junior' }));
+    expect(store[1].status).toBe('rated');
+    expect(section('Check').getByText('Go Backend Junior')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Interested' })).not.toBeInTheDocument();
   });
 
   it('restores a dismissed lead to the leads to decide', async () => {
