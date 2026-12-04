@@ -4,6 +4,8 @@ import type { ApplicationConfig, JobLead, JobLeadStatus } from '#shared/types.ts
 import { CriteriaBreakdown } from '../CriteriaBreakdown';
 import { CHECK_SCORE, WORTH_SCORE } from '../../utils/leadTriage';
 import { CopyLeadId } from './CopyLeadId';
+import { LeadDates } from './LeadDates';
+import { LeadVerdict } from './LeadVerdict';
 import { LinkApplicationDialog } from './LinkApplicationDialog';
 
 export interface LeadAction {
@@ -73,6 +75,7 @@ export function LeadRow({
             <CopyLeadId id={lead.id} /> {meta}
             {lead.basis === 'estimated' && <span className="ml-2 text-ink-2">· estimated</span>}
           </p>
+          <LeadDates receivedAt={lead.receivedAt} ratedAt={lead.ratedAt} />
         </div>
       </div>
       {lead.snippet && (
@@ -81,7 +84,7 @@ export function LeadRow({
           {lead.snippet}
         </p>
       )}
-      {lead.verdict && <p className="text-[12.5px] leading-[1.5] text-ink-2 m-0 line-clamp-2">{lead.verdict}</p>}
+      {lead.verdict && <LeadVerdict verdict={lead.verdict} />}
       {lead.exclusion && !lead.criteria?.length && (
         <p className="font-mono text-[11px] text-status-rejected m-0">Excluded: {lead.exclusion}</p>
       )}
