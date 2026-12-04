@@ -11,6 +11,7 @@ import { hashPassword } from './auth.ts';
 import { db, transaction } from './db.ts';
 import { BROWSER_AUTHOR, type VersionContent } from './history.ts';
 import { STORAGE_KEYS } from '#shared/storageKeys.ts';
+import { createCompany } from './companies.ts';
 import { saveApplicationList, setSavedEdits } from './data/applications.ts';
 import { setSetting } from './data/documents.ts';
 import { saveSteps } from './data/statusTransitions.ts';
@@ -209,6 +210,64 @@ const linkedApp: ApplicationConfig = {
   url: 'https://example.com/jobs/seed-1',
 };
 
+// An application from a year ago at the same company as the first one, so
+// /application/nordlicht-software shows "Other applications here" and the
+// Nordlicht lead on /leads says there already are applications there.
+const earlierApp: ApplicationConfig = {
+  id: 'nordlicht-software-2025',
+  company: 'Nordlicht Software',
+  role: 'Junior .NET Developer (m/w/d)',
+  status: 'rejected',
+  language: 'de',
+  url: 'https://example.com/jobs/nordlicht-junior',
+};
+
+// The company list. Leads are assigned to these (what /stellenradar does);
+// applications belong to them by name. Leads without a company below are
+// left for the radar to assign.
+type CompanyKey = 'nordlicht' | 'elbtech' | 'hafenwerk' | 'alster';
+
+const companies: Record<
+  CompanyKey,
+  {
+    name: string;
+    website?: string;
+    industry?: string;
+    size?: string;
+    location?: string;
+    about?: string;
+    notes?: string;
+  }
+> = {
+  nordlicht: {
+    name: 'Nordlicht Software GmbH',
+    website: 'https://example.com/nordlicht',
+    industry: 'Software für Energieversorger',
+    size: 'ca. 120 Mitarbeitende',
+    location: 'Hamburg',
+    about: 'Entwickelt Abrechnungs- und Portallösungen für Stadtwerke, Backend in .NET auf Azure.',
+    notes:
+      '- 2025 als Junior abgelehnt: zu wenig Azure-Erfahrung\n' +
+      '- Ansprechpartnerin Frau Jansen, sehr freundlich am Telefon\n' +
+      '- Glassdoor: gute Work-Life-Balance, Gehalt eher Mittelfeld',
+  },
+  elbtech: {
+    name: 'Elbtech Solutions',
+    industry: 'IT-Dienstleister',
+    location: 'Hamburg',
+    notes: 'Kam über die Arbeitsagentur. **Erst nach dem Gespräch** über Gehalt reden.',
+  },
+  hafenwerk: {
+    name: 'Hafenwerk Digital GmbH',
+    website: 'https://example.com/hafenwerk',
+    industry: 'Logistik-Software',
+    size: '50–100',
+    location: 'Hamburg, hybrid',
+    about: 'Digitalisiert Abläufe im Hafen: Containerdisposition und Zollabwicklung.',
+  },
+  alster: { name: 'Alster Logistik AG', industry: 'Logistik', size: 'Konzern' },
+};
+
 const leads: {
   externalId: string;
   title: string;
@@ -219,6 +278,7 @@ const leads: {
   exclusion?: string;
   snippet?: string;
   applicationId?: string;
+  companyKey?: CompanyKey;
 }[] = [
   {
     externalId: 'seed-1',
@@ -228,6 +288,7 @@ const leads: {
     verdict: 'Passt gut: .NET-Backend, 2 Tage Büro in Hamburg.',
     criteria: rate(100, 75, 100, 75, 50, 75, 50, 50),
     applicationId: LINKED_LEAD_APP_ID,
+    companyKey: 'elbtech',
   },
   {
     externalId: 'seed-2',
@@ -236,6 +297,25 @@ const leads: {
     score: 52,
     verdict: 'Bewerben, wenn C#-Erfahrung für Kotlin zählt.',
     criteria: rate(100, 50, 25, 75, 50, 50, 50, 50),
+    companyKey: 'alster',
+  },
+  {
+    externalId: 'seed-7',
+    title: 'Senior .NET Entwickler (m/w/d)',
+    company: 'Nordlicht Software GmbH',
+    score: 81,
+    verdict: 'Passt: .NET und Azure, bekannte Firma, diesmal als Senior.',
+    criteria: rate(100, 75, 100, 75, 75, 100, 50, 50),
+    companyKey: 'nordlicht',
+  },
+  {
+    externalId: 'seed-8',
+    title: 'Cloud Engineer Azure (m/w/d)',
+    company: 'Hafenwerk Digital',
+    score: 66,
+    verdict: 'Mehr Betrieb als Entwicklung, aber dieselbe Firma wie die geprüfte Stelle.',
+    criteria: rate(100, 50, 75, 75, 50, 100, 50, 50),
+    companyKey: 'hafenwerk',
   },
   {
     externalId: 'seed-3',
@@ -282,15 +362,33 @@ transaction(() => {
   const userId = Number(lastInsertRowid);
 
   const current = history[history.length - 1].content;
-  saveApplicationList(userId, [{ ...base, status: 'drafting' }, withoutHistory, evaluated, overflowing, linkedApp]);
+  saveApplicationList(userId, [
+    { ...base, status: 'drafting' },
+    withoutHistory,
+    evaluated,
+    overflowing,
+    linkedApp,
+    earlierApp,
+  ]);
+  saveSteps(userId, earlierApp.id, [
+    { to: 'drafting', date: null, recordedAt: null },
+    { to: 'sent', date: '2025-03-10', recordedAt: null },
+    { to: 'rejected', date: '2025-04-02', recordedAt: null },
+  ]);
+  const companyIds = {} as Record<CompanyKey, number>;
+  for (const [key, company] of Object.entries(companies) as [CompanyKey, (typeof companies)[CompanyKey]][]) {
+    const created = createCompany(userId, company);
+    if (!created.ok) throw new Error(`Seed: company "${company.name}" exists twice.`);
+    companyIds[key] = created.company.id;
+  }
   saveSteps(userId, evaluated.id, [{ to: 'evaluated', date: null, recordedAt: null }]);
   saveSteps(userId, linkedApp.id, [
     { to: 'drafting', date: null, recordedAt: null },
     { to: 'sent', date: new Date(Date.now() - 2 * DAY).toISOString().slice(0, 10), recordedAt: null },
   ]);
   const insertLead = db.prepare(
-    `INSERT INTO job_leads (user_id, source, external_id, title, company, location, snippet, url, status, score, verdict, rated_at, rating, application_id)
-     VALUES (?, 'arbeitsagentur', ?, ?, ?, 'Hamburg', ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO job_leads (user_id, source, external_id, title, company, location, snippet, url, status, score, verdict, rated_at, rating, application_id, company_id)
+     VALUES (?, 'arbeitsagentur', ?, ?, ?, 'Hamburg', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   for (const l of leads) {
     // Leads without a breakdown get their basis from the verdict (server/jobLeads.ts).
@@ -311,6 +409,7 @@ transaction(() => {
       rated ? new Date().toISOString().slice(0, 19).replace('T', ' ') : null,
       rating,
       l.applicationId ?? null,
+      l.companyKey ? companyIds[l.companyKey] : null,
     );
   }
   setSavedEdits(userId, APP_ID, current);
@@ -333,4 +432,9 @@ console.log(`      CV overflow warning demo: http://localhost:5173/application/$
 console.log(
   '      Lead ↔ application link demo: http://localhost:5173/leads → Elbtech Solutions has "View application", ' +
     'the others still offer "Create application"',
+);
+console.log(
+  '      Companies demo: http://localhost:5173/leads → "Nordlicht Software GmbH · 2 applications here" links to ' +
+    `the company page; http://localhost:5173/application/${APP_ID} shows the company and the earlier application. ` +
+    'Kaiwerk Studio, Hafenkran Digital and others have no company yet (for /stellenradar to assign).',
 );

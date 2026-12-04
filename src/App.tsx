@@ -13,6 +13,8 @@ import { JobAlertsSection } from './components/JobAlertsSection';
 import { ApiTokensSection } from './components/ApiTokensSection';
 import { KnowledgePage } from './pages/KnowledgePage';
 import { LeadsPage } from './pages/LeadsPage';
+import { CompanyPage } from './pages/CompanyPage';
+import { CompaniesPage } from './pages/CompaniesPage';
 import { TrashPage } from './pages/TrashPage';
 import { fetchCurrentUser } from './utils/api';
 import { AppSkeleton } from './components/Skeleton';
@@ -42,6 +44,9 @@ const router = createBrowserRouter(
           },
           { path: '/knowledge', element: <Navigate to="/account/knowledge" replace /> },
           { path: '/leads', element: <LeadsPage /> },
+          { path: '/companies', element: <CompaniesPage /> },
+          { path: '/company', element: <Navigate to="/companies" replace /> },
+          { path: '/companies/:id', element: <CompanyPage /> },
         ]),
     { path: '/profiles/:id', element: <BaseProfileEditPage /> },
     { path: '/trash', element: <TrashPage /> },

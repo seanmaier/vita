@@ -79,9 +79,20 @@ export interface LeadPatch {
   exclusion?: string | null;
   /** What the rating rests on; only together with `score`. A breakdown implies `read`. */
   basis?: RatingBasis;
+  /** The company the lead is at (see server/companies.ts); null unassigns it. */
+  companyId?: number | null;
 }
 
-export const PATCH_FIELDS = ['status', 'score', 'verdict', 'applicationId', 'criteria', 'exclusion', 'basis'] as const;
+export const PATCH_FIELDS = [
+  'status',
+  'score',
+  'verdict',
+  'applicationId',
+  'criteria',
+  'exclusion',
+  'basis',
+  'companyId',
+] as const;
 
 // The plain fields of a patch; criteria, exclusion and basis depend on each
 // other and on the score, so validateRating checks those.
@@ -102,6 +113,11 @@ const patchSchema = z.object({
     .refine((s) => s.length >= 1 && s.length <= 200, { error: 'must be a string of 1-200 characters or null' })
     .nullable()
     .optional(),
+  companyId: z
+    .number({ error: 'must be a company id or null' })
+    .refine((n) => Number.isInteger(n) && n > 0, { error: 'must be a company id or null' })
+    .nullable()
+    .optional(),
 });
 
 export function validatePatch(body: Body): Validated<LeadPatch> {
@@ -111,7 +127,7 @@ export function validatePatch(body: Body): Validated<LeadPatch> {
   // Only the fields that were sent and are valid, so validateRating still sees a valid score.
   const patch: LeadPatch = {};
   if (plain.ok) {
-    for (const key of ['status', 'score', 'verdict', 'applicationId'] as const) {
+    for (const key of ['status', 'score', 'verdict', 'applicationId', 'companyId'] as const) {
       if (key in body) Object.assign(patch, { [key]: plain.value[key] });
     }
   } else {

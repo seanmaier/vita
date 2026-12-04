@@ -3,6 +3,7 @@
 import { Hono } from 'hono';
 import type { FitCriterion, JobLead, JobLeadInput, RatingBasis } from '#shared/types.ts';
 import type { User } from './auth.ts';
+import { findCompany } from './companies.ts';
 import { db, transaction } from './db.ts';
 import { invalid, jsonBody } from './http.ts';
 import { LEAD_STATUSES, PATCH_FIELDS, validateLeadInput, validatePatch } from './jobLeadsValidation.ts';
@@ -26,6 +27,7 @@ interface LeadRow {
   verdict: string | null;
   rated_at: string | null;
   application_id: string | null;
+  company_id: number | null;
   /** JSON `StoredRating`: what the rating rests on and its breakdown. */
   rating: string | null;
 }
@@ -61,6 +63,7 @@ function toLead(r: LeadRow): JobLead {
     verdict: r.verdict,
     ratedAt: r.rated_at,
     applicationId: r.application_id,
+    companyId: r.company_id,
   };
   if (r.company !== null) lead.company = r.company;
   if (r.location !== null) lead.location = r.location;
@@ -152,11 +155,13 @@ export const jobLeads = new Hono<{ Variables: { user: User } }>()
     return c.json(insertLeads(c.get('user').id, parsed), 201);
   })
   .get('/', (c) => {
-    const { status, limit: rawLimit } = c.req.query();
+    const { status, company, limit: rawLimit } = c.req.query();
     const errors: string[] = [];
     if (status !== undefined && !(LEAD_STATUSES as readonly string[]).includes(status)) {
       errors.push(`"status" must be one of: ${LEAD_STATUSES.join(', ')}.`);
     }
+    // ?company=none: the leads /stellenradar has yet to assign to a company.
+    if (company !== undefined && company !== 'none') errors.push('"company" can only be "none".');
     let limit = DEFAULT_LIMIT;
     if (rawLimit !== undefined) {
       limit = Number(rawLimit);
@@ -166,11 +171,16 @@ export const jobLeads = new Hono<{ Variables: { user: User } }>()
     if (errors.length) return invalid(c, errors);
 
     const userId = c.get('user').id;
-    const rows = (status === undefined
-      ? db.prepare('SELECT * FROM job_leads WHERE user_id = ? ORDER BY id DESC LIMIT ?').all(userId, limit)
-      : db
-          .prepare('SELECT * FROM job_leads WHERE user_id = ? AND status = ? ORDER BY id DESC LIMIT ?')
-          .all(userId, status, limit)) as unknown as LeadRow[];
+    const where = ['user_id = ?'];
+    const params: (string | number)[] = [userId];
+    if (status !== undefined) {
+      where.push('status = ?');
+      params.push(status);
+    }
+    if (company === 'none') where.push('company_id IS NULL');
+    const rows = db
+      .prepare(`SELECT * FROM job_leads WHERE ${where.join(' AND ')} ORDER BY id DESC LIMIT ?`)
+      .all(...params, limit) as unknown as LeadRow[];
     return c.json(rows.map(toLead));
   })
   .get('/:id', (c) => {
@@ -189,7 +199,9 @@ export const jobLeads = new Hono<{ Variables: { user: User } }>()
     const current = Number.isInteger(id) ? findLead(userId, id) : null;
     if (!current) return c.json({ error: 'No such job lead.' }, 404);
 
-    const { status, score, verdict, applicationId, criteria, exclusion, basis } = result.value;
+    const { status, score, verdict, applicationId, criteria, exclusion, basis, companyId } = result.value;
+    if (typeof companyId === 'number' && !findCompany(userId, companyId))
+      return invalid(c, ['companyId: no such company']);
     const sets: string[] = [];
     const params: (string | number | null)[] = [];
     const set = (clause: string, value: string | number | null) => {
@@ -212,6 +224,7 @@ export const jobLeads = new Hono<{ Variables: { user: User } }>()
       set('rating = ?', JSON.stringify(rating));
     } else if (score !== undefined || criteria === null) sets.push('rating = NULL');
     if (applicationId !== undefined) set('application_id = ?', applicationId);
+    if (companyId !== undefined) set('company_id = ?', companyId);
     db.prepare(`UPDATE job_leads SET ${sets.join(', ')} WHERE id = ? AND user_id = ?`).run(...params, id, userId);
     const updated = findLead(userId, id);
     return updated ? c.json(updated) : c.json({ error: 'No such job lead.' }, 404);

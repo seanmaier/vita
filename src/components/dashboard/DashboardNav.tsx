@@ -129,6 +129,7 @@ export function DashboardNav({ trashCount, ratedLeadCount, onImport, onBackup }:
           <NavItem to="/profiles">base profiles</NavItem>
           {/* The demo has no job radar. */}
           {!isDemo && <NavItem to="/leads">job radar{ratedLeadCount ? ` (${ratedLeadCount})` : ''}</NavItem>}
+          {!isDemo && <NavItem to="/companies">companies</NavItem>}
           <NavItem to="/trash">trash{trashCount > 0 ? ` (${trashCount})` : ''}</NavItem>
         </NavGroup>
         <NavGroup name="data">

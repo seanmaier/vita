@@ -16,6 +16,7 @@ const lead: JobLead = {
   verdict: null,
   ratedAt: '2026-11-19 05:01:00',
   applicationId: null,
+  companyId: null,
 };
 
 const app = (id: string, company: string, role: string, url?: string): ApplicationConfig => ({

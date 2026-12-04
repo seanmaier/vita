@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { ApplicationConfig, JobLead, JobLeadStatus } from '#shared/types.ts';
+import type { ApplicationConfig, CompanySummary, JobLead, JobLeadStatus } from '#shared/types.ts';
 import { CriteriaBreakdown } from '../CriteriaBreakdown';
 import { CHECK_SCORE, WORTH_SCORE } from '../../utils/leadTriage';
+import { CompanyLink } from './CompanyLink';
 import { CopyLeadId } from './CopyLeadId';
 import { LeadDates } from './LeadDates';
 import { LeadVerdict } from './LeadVerdict';
@@ -44,6 +45,7 @@ export function LeadRow({
   lead,
   actions,
   applications,
+  company,
   onAction,
   onLink,
 }: {
@@ -51,11 +53,14 @@ export function LeadRow({
   actions: LeadAction[];
   /** Existing applications to offer in "Link existing" (trashed ones excluded by the caller). */
   applications: ApplicationConfig[];
+  /** The company the lead was assigned to; without one its company shows as plain text. */
+  company?: CompanySummary;
   onAction: (status: JobLeadStatus) => void;
   onLink: (applicationId: string) => void;
 }) {
   const [linking, setLinking] = useState(false);
-  const meta = [lead.company, lead.location, lead.source].filter(Boolean).join(' · ');
+  const meta = [lead.location, lead.source].filter(Boolean).join(' · ');
+  const companyText = company ? null : lead.company;
   return (
     <li className="bg-surface border border-rule rounded-[5px] px-4 py-3 flex flex-col gap-2">
       <div className="flex items-start gap-3">
@@ -72,7 +77,9 @@ export function LeadRow({
             </a>
           </h3>
           <p className="font-mono text-[11px] text-ink-3 break-words m-0 mt-0.5">
-            <CopyLeadId id={lead.id} /> {meta}
+            <CopyLeadId id={lead.id} /> {company && <CompanyLink company={company} />}
+            {companyText && `${companyText} · `}
+            {meta}
             {lead.basis === 'estimated' && <span className="ml-2 text-ink-2">· estimated</span>}
           </p>
           <LeadDates receivedAt={lead.receivedAt} ratedAt={lead.ratedAt} />

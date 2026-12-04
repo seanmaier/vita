@@ -1,5 +1,13 @@
 import type { InferResponseType } from 'hono/client';
-import type { JobLead, JobLeadStatus } from '#shared/types.ts';
+import type {
+  Company,
+  CompanyDetail,
+  CompanyInfo,
+  CompanyOverview,
+  CompanySummary,
+  JobLead,
+  JobLeadStatus,
+} from '#shared/types.ts';
 import { client, detailedErrorFrom, errorFrom } from './apiClient';
 
 /** The logged-in user; `admin` decides which token scopes the account page offers. */
@@ -51,7 +59,8 @@ export const TOKEN_SCOPE_INFO: Record<string, { label: string; description: stri
   'job-leads:radar': {
     label: 'job radar',
     description:
-      'Adds, lists and rates job leads and reads your priorities and about-me. Nothing else, so an ' +
+      'Adds, lists and rates job leads, assigns them to companies (listing and adding those) and reads ' +
+      'your priorities and about-me. Nothing else, so an ' +
       'unattended agent reading untrusted job ads cannot touch your applications or change your knowledge.',
   },
   'inbound:deliver': {
@@ -147,6 +156,45 @@ export async function updateLead(
 ): Promise<JobLead> {
   const res = await client.api.v1['job-leads'][':id'].$patch({ param: { id: String(id) }, json: patch });
   if (!res.ok) throw await errorFrom(res, 'Updating the job lead failed');
+  return res.json();
+}
+
+/** Every company, with how many applications and leads are at it. */
+export async function fetchCompanies(): Promise<CompanySummary[]> {
+  const res = await client.api.v1.companies.$get();
+  if (!res.ok) throw await errorFrom(res, 'Loading the companies failed');
+  return (await res.json()) as CompanySummary[];
+}
+
+/** Every company with the applications and leads at it, for the company list. */
+export async function fetchCompanyOverviews(): Promise<CompanyOverview[]> {
+  const res = await client.api.v1.companies.$get({ query: { details: 'true' } });
+  if (!res.ok) throw await errorFrom(res, 'Loading the companies failed');
+  return (await res.json()) as CompanyOverview[];
+}
+
+export async function fetchCompany(id: number): Promise<CompanyDetail | null> {
+  const res = await client.api.v1.companies[':id'].$get({ param: { id: String(id) } });
+  if (res.status === 404) return null;
+  if (!res.ok) throw await errorFrom(res, 'Loading the company failed');
+  return res.json();
+}
+
+/** The company the application is at, or null if it isn't at a known one. */
+export async function fetchApplicationCompany(appId: string): Promise<CompanyDetail | null> {
+  const res = await client.api.v1.companies['by-application'][':appId'].$get({ param: { appId } });
+  if (res.status === 404) return null;
+  if (!res.ok) throw await errorFrom(res, 'Loading the company failed');
+  return res.json();
+}
+
+/** Changes a company's name or info; null clears a field. */
+export async function updateCompany(
+  id: number,
+  patch: { name?: string } & { [K in keyof CompanyInfo]?: string | null },
+): Promise<Company> {
+  const res = await client.api.v1.companies[':id'].$patch({ param: { id: String(id) }, json: patch });
+  if (!res.ok) throw await detailedErrorFrom(res, 'Saving the company failed');
   return res.json();
 }
 

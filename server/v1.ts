@@ -34,6 +34,7 @@ import { purgeDate } from '#shared/utils/trash.ts';
 import { transaction } from './db.ts';
 import { BROWSER_AUTHOR, getVersion, listVersions, recordChanges, snapshot } from './history.ts';
 import { type Body, invalid, jsonBody, type V1Env, type Validated } from './http.ts';
+import { companies } from './companies.ts';
 import { inboundMail } from './inboundMail.ts';
 import { jobAlerts } from './jobAlerts.ts';
 import { jobLeads } from './jobLeads.ts';
@@ -275,6 +276,7 @@ function applicationsUsing(userId: number, profileId: string): ApplicationConfig
 export const v1 = new Hono<V1Env>()
   .route('/knowledge', knowledge)
   .route('/job-leads', jobLeads)
+  .route('/companies', companies)
   .route('/job-alerts', jobAlerts)
   .route('/inbound-mail', inboundMail)
   .get('/me', (c) => c.json(c.get('user')))

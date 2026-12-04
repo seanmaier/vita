@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ApplicationConfig, JobLead, JobLeadStatus } from '#shared/types.ts';
+import type { ApplicationConfig, CompanySummary, JobLead, JobLeadStatus } from '#shared/types.ts';
 import { STORAGE_KEYS } from '#shared/storageKeys.ts';
 import { hydrate, setStorageBackend } from '../utils/storage';
 import { withData } from '../test/withData';
@@ -11,6 +11,7 @@ import { LeadsPage } from './LeadsPage';
 // An in-memory server for the job-lead calls the page makes; applications
 // (for "Link existing") come from the local backend set up by withData.
 let store: JobLead[] = [];
+let companies: CompanySummary[] = [];
 const updateLead = vi.fn(async (id: number, patch: { status?: JobLeadStatus; applicationId?: string | null }) => {
   const lead = store.find((l) => l.id === id)!;
   Object.assign(lead, patch);
@@ -20,6 +21,7 @@ vi.mock('../utils/api', () => ({
   fetchLeads: async (status?: JobLeadStatus) =>
     store.filter((l) => !status || l.status === status).map((l) => ({ ...l })),
   updateLead: (id: number, patch: { status?: JobLeadStatus; applicationId?: string | null }) => updateLead(id, patch),
+  fetchCompanies: async () => companies,
 }));
 
 const lead = (id: number, title: string, extra: Partial<JobLead> = {}): JobLead => ({
@@ -34,6 +36,7 @@ const lead = (id: number, title: string, extra: Partial<JobLead> = {}): JobLead 
   verdict: null,
   ratedAt: '2026-11-19 05:10:00',
   applicationId: null,
+  companyId: null,
   ...extra,
 });
 
@@ -65,6 +68,29 @@ describe('LeadsPage', () => {
       lead(4, 'PHP Developer', { score: 30, basis: 'read' }),
       lead(5, 'Fresh lead', { status: 'new', score: null }),
     ];
+    companies = [];
+  });
+
+  it('links an assigned lead to its company and says when there already is an application there', async () => {
+    store[0].company = 'Nordlicht Software GmbH';
+    store[0].companyId = 7;
+    store[1].company = 'Unassigned GmbH';
+    companies = [
+      {
+        id: 7,
+        name: 'Nordlicht Software',
+        createdAt: '2026-11-01 10:00:00',
+        updatedAt: '2026-11-01 10:00:00',
+        applicationCount: 2,
+        leadCount: 1,
+      },
+    ];
+    renderPage();
+    const link = await screen.findByRole('link', { name: 'Nordlicht Software' });
+    expect(link).toHaveAttribute('href', '/companies/7');
+    expect(screen.getByRole('link', { name: '2 applications here' })).toHaveAttribute('href', '/companies/7');
+    expect(screen.getByText(/Unassigned GmbH/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Unassigned GmbH' })).not.toBeInTheDocument();
   });
 
   it('groups the leads to decide and marks an estimated score', async () => {
