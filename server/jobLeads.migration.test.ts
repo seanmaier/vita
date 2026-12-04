@@ -22,6 +22,8 @@ test('the lead migrations add the rating and snippet columns, keep old leads and
     INSERT INTO users (id, username, password_hash) VALUES (1, 'old', 'x');
     INSERT INTO job_leads (user_id, source, external_id, title, url, status, score, verdict)
       VALUES (1, 'linkedin', 'e1', 'Old job', 'https://example.com/1', 'rated', 71, 'Passt');
+    INSERT INTO job_leads (user_id, source, external_id, title, url, status, application_id)
+      VALUES (1, 'linkedin', 'e2', 'Linked job', 'https://example.com/2', 'rated', 'app-1');
   `);
   old.close();
 
@@ -34,4 +36,6 @@ test('the lead migrations add the rating and snippet columns, keep old leads and
   expect(columns).toContain('snippet');
   const row = db.prepare("SELECT score, verdict, rating FROM job_leads WHERE external_id = 'e1'").get();
   expect({ ...row }).toEqual({ score: 71, verdict: 'Passt', rating: null });
+  const linked = db.prepare("SELECT status FROM job_leads WHERE external_id = 'e2'").get();
+  expect({ ...linked }).toEqual({ status: 'applied' });
 });

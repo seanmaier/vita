@@ -16,10 +16,8 @@ const FILTERS: { status: Filter; label: string }[] = [
   { status: 'dismissed', label: 'Dismissed' },
 ];
 
-const OPEN_ACTIONS: LeadAction[] = [
-  { label: 'Dismiss', status: 'dismissed' },
-  { label: 'Mark as applied', status: 'applied' },
-];
+// No "Mark as applied": a lead is applied by linking an application, whose status then counts.
+const OPEN_ACTIONS: LeadAction[] = [{ label: 'Dismiss', status: 'dismissed' }];
 
 /** A dismissed lead goes back to where it came from: rated if it has a score, else unrated. */
 const restoreAction = (lead: JobLead): LeadAction[] => [
@@ -31,7 +29,7 @@ const tabClass = (active: boolean) =>
     active ? 'border-accent text-accent' : 'border-transparent text-ink-3 hover:text-ink-invert'
   }`;
 
-const VERB: Partial<Record<JobLeadStatus, string>> = { dismissed: 'Dismissed', applied: 'Marked as applied' };
+const VERB: Partial<Record<JobLeadStatus, string>> = { dismissed: 'Dismissed' };
 
 interface Counts {
   rated: number;
