@@ -23,6 +23,13 @@ import {
   type TokenScope,
 } from './auth.ts';
 import { db } from './db.ts';
+import { log, logToContainer, type LogFields } from './log.ts';
+
+// Changes to users, roles and tokens land in the container log like the app's
+// own, marked auth=cli: the console that ran them keeps no record.
+logToContainer();
+const audit = (message: string, fields: LogFields = {}) =>
+  log.info(message, { auth: 'cli', user: username, ...fields });
 
 // The third argument is the password for add/passwd, the token name for token-* and on|off for admin.
 const rawArgs = process.argv.slice(2);
@@ -61,6 +68,7 @@ switch (command) {
     // e.g. a locked database, as an existing user.
     if (db.prepare('SELECT 1 FROM users WHERE username = ?').get(username)) fail(`User "${username}" already exists.`);
     db.prepare('INSERT INTO users (username, password_hash) VALUES (?, ?)').run(username, await hashPassword(password));
+    audit('User created');
     console.log(`Created user "${username}".${generated ? ` Password: ${password}` : ''}`);
     break;
   }
@@ -70,6 +78,7 @@ switch (command) {
     const user = db.prepare('SELECT id FROM users WHERE username = ?').get(username) as { id: number } | undefined;
     if (!user) fail(`No user "${username}".`);
     await setPassword(user.id, password);
+    audit('Password changed');
     console.log(`Updated password for "${username}".${generated ? ` Password: ${password}` : ''}`);
     break;
   }
@@ -77,6 +86,7 @@ switch (command) {
     if (!username) fail('Usage: remove <username>');
     const { changes } = db.prepare('DELETE FROM users WHERE username = ?').run(username);
     if (!changes) fail(`No user "${username}".`);
+    audit('User removed');
     console.log(`Removed user "${username}" and all of their data.`);
     break;
   }
@@ -95,6 +105,7 @@ switch (command) {
   case 'admin': {
     if (!username || (givenPassword !== 'on' && givenPassword !== 'off')) fail('Usage: admin <username> on|off');
     if (!setAdmin(username, givenPassword === 'on')) fail(`No user "${username}".`);
+    audit('Role changed', { role: givenPassword === 'on' ? 'admin' : 'user' });
     console.log(givenPassword === 'on' ? `"${username}" is now an admin.` : `"${username}" is no longer an admin.`);
     break;
   }
@@ -104,6 +115,7 @@ switch (command) {
     if (givenScope !== undefined && !isTokenScope(givenScope)) fail(usage);
     const result = createApiToken(userIdOrFail(username), tokenName, givenScope as TokenScope | undefined);
     if (!result.ok) fail(result.error);
+    audit('API token created', { tokenName, tokenScope: givenScope ?? 'full' });
     console.log(`Created API token "${tokenName}" for "${username}". It is shown only this once:\n${result.token}`);
     break;
   }
@@ -118,6 +130,7 @@ switch (command) {
   case 'token-revoke': {
     if (!username || !tokenName) fail('Usage: token-revoke <username> <name>');
     if (!revokeApiToken(userIdOrFail(username), tokenName)) fail(`"${username}" has no token named "${tokenName}".`);
+    audit('API token revoked', { tokenName });
     console.log(`Revoked API token "${tokenName}" for "${username}".`);
     break;
   }
@@ -125,6 +138,7 @@ switch (command) {
     if (!username || !tokenName) fail('Usage: token-rotate <username> <name>');
     const result = rotateApiToken(userIdOrFail(username), tokenName);
     if (!result.ok) fail(`"${username}" has no token named "${tokenName}".`);
+    audit('API token rotated', { tokenName });
     console.log(
       `Rotated API token "${tokenName}" for "${username}". The new token is shown only this once:\n${result.token}`,
     );

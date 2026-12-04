@@ -222,8 +222,17 @@ time=2026-11-10T09:12:41.020Z level=WARN msg="Login failed" method=POST path=/ap
 - Every `/api` request gets a line once it's answered: `INFO` for success,
   `WARN` for 4xx, `ERROR` for 5xx. The health check and static files are left
   out; query strings, headers and bodies are never logged.
-- Logins, failed logins, lockouts, password changes and created or revoked API
-  tokens are logged as events, with the `rid` of the request they happened in.
+- Logins, failed logins, lockouts, password changes and created, rotated or
+  revoked API tokens are logged as events, with the `rid` of the request they
+  happened in.
+- `auth` says who acted for the `user`: `session` (the browser), `token` (an
+  API token, with its `token` name and `scope`) or `cli`. An unknown or
+  malformed bearer token logs `Invalid API token`, a call outside a token's
+  scope `Token scope denied`. Token values and passwords are never logged.
+- `server/cli.ts` logs its changes (`User created`, `User removed`, `Password
+  changed`, `Role changed`, `API token created|rotated|revoked`) with
+  `auth=cli`. In the container they go to the container log, even though the
+  CLI runs in the console.
 - Start-up logs `Listening` with the `version` (the commit the image was built
   from) and a schema change `Migration applied` with the table and column.
   `docker stop` logs `Shutting down` and `Stopped`, or `Shutdown timed out,

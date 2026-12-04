@@ -103,7 +103,7 @@ describe('CSRF', () => {
 });
 
 /** Runs the request and returns every log line it wrote, stdout and stderr alike. */
-async function logLinesOf(request: () => Promise<unknown>): Promise<string[]> {
+async function logLinesOf(request: () => unknown): Promise<string[]> {
   const lines: string[] = [];
   const capture = (chunk: unknown) => (lines.push(String(chunk)), true);
   vi.spyOn(process.stdout, 'write').mockImplementation(capture);
