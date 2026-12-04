@@ -52,6 +52,7 @@ const lead = (id: number, extra: Partial<JobLead> = {}): JobLead => ({
   verdict: null,
   ratedAt: '2026-11-19 05:01:00',
   applicationId: null,
+  companyId: null,
   ...extra,
 });
 

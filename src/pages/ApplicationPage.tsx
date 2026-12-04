@@ -19,6 +19,8 @@ import { FONT_LABELS, ALL_FONTS } from '../utils/fonts';
 import { generateTextExport } from '../utils/textExport';
 import { NotesDialog } from '../components/NotesDialog';
 import { ApplicationTimeline } from '../components/ApplicationTimeline';
+import { CompanyPanel } from '../components/company/CompanyPanel';
+import { isDemo } from '../demo/demoMode';
 import { createNote } from '#shared/utils/notes.ts';
 import { buildPdfFilename, type PrintTarget } from '../utils/pdfFilename';
 import { sanitizeFolderName, writeApplicationPdfs, downloadPdfBlob } from '../utils/pdfExport';
@@ -260,6 +262,9 @@ function ApplicationContent({ record, profiles }: { record: AppRecord; profiles:
       {/* Documents with the notes panel beside them on wide windows; on
           narrower ones the panel moves above the documents. */}
       <div className="pt-6 px-3 sm:pt-10 sm:px-5 pb-20 flex flex-col items-center gap-6 min-[1200px]:flex-row min-[1200px]:items-start min-[1200px]:justify-center print:block print:p-0">
+        {/* Left of the documents on wide windows, its own card so the notes stay readable.
+            The demo has no server, so no company list. */}
+        {!isDemo && <CompanyPanel applicationId={app.id} />}
         <aside
           aria-label="Notes"
           className="w-[794px] max-w-full min-[1200px]:w-[300px] min-[1200px]:order-last min-[1200px]:sticky min-[1200px]:top-[76px] shrink-0 bg-surface border border-rule rounded-md p-4 flex flex-col gap-3 print:hidden"
@@ -296,7 +301,10 @@ function ApplicationContent({ record, profiles }: { record: AppRecord; profiles:
           </div>
         </aside>
 
-        <div data-tour="documents" className="w-full max-w-[794px] shrink-0 print:max-w-none">
+        <div
+          data-tour="documents"
+          className="w-full max-w-[794px] shrink-0 min-[1200px]:shrink min-[1200px]:min-w-0 print:max-w-none"
+        >
           <FitToWidth>
             <CVDocument
               profile={profile}

@@ -44,6 +44,26 @@ db.exec(`
     UNIQUE (user_id, name)
   );
 
+  -- The companies the user's leads and applications are at. /stellenradar
+  -- assigns leads to them; applications follow by name (server/companies.ts).
+  -- normalized_name is the name without legal form, case and punctuation
+  -- (shared/utils/companyName.ts), so one company can't be created twice.
+  CREATE TABLE IF NOT EXISTS companies (
+    id              INTEGER PRIMARY KEY,
+    user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name            TEXT NOT NULL,
+    normalized_name TEXT NOT NULL,
+    website         TEXT,
+    industry        TEXT,
+    size            TEXT,
+    location        TEXT,
+    about           TEXT,
+    notes           TEXT,
+    created_at      TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at      TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (user_id, normalized_name)
+  );
+
   -- Job postings collected from alerts (email worker, scripts), rated later.
   CREATE TABLE IF NOT EXISTS job_leads (
     id             INTEGER PRIMARY KEY,
@@ -62,6 +82,7 @@ db.exec(`
     application_id TEXT,
     rating         TEXT,
     snippet        TEXT,
+    company_id     INTEGER REFERENCES companies(id) ON DELETE SET NULL,
     UNIQUE (user_id, source, external_id)
   );
 
@@ -100,6 +121,8 @@ export function migrate(): void {
   addColumn('job_leads', 'rating', 'TEXT');
   // What the alert said beyond title, company and location; older leads have none.
   addColumn('job_leads', 'snippet', 'TEXT');
+  // The company a lead is at; leads from before the company list have none until /stellenradar assigns one.
+  addColumn('job_leads', 'company_id', 'INTEGER REFERENCES companies(id) ON DELETE SET NULL');
   // Admins may create the worker token scopes. Everyone who predates roles is a
   // regular user; admins are made only with the CLI (server/cli.ts admin).
   addColumn('users', 'role', "TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin'))");

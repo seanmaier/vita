@@ -36,6 +36,8 @@ test('a radar token may only touch job leads and read the knowledge it rates aga
   expect(allows('patch', '/api/v1/job-leads/7')).toBe(true);
   expect(allows('GET', '/api/v1/knowledge/priorities')).toBe(true);
   expect(allows('GET', '/api/v1/knowledge/about-me')).toBe(true);
+  expect(allows('GET', '/api/v1/companies')).toBe(true);
+  expect(allows('POST', '/api/v1/companies')).toBe(true);
 
   expect(allows('DELETE', '/api/v1/job-leads/42')).toBe(false);
   expect(allows('PATCH', '/api/v1/job-leads')).toBe(false);
@@ -46,6 +48,9 @@ test('a radar token may only touch job leads and read the knowledge it rates aga
   expect(allows('PUT', '/api/v1/knowledge/about-me')).toBe(false);
   expect(allows('GET', '/api/v1/knowledge')).toBe(false);
   expect(allows('GET', '/api/v1/applications')).toBe(false);
+  expect(allows('GET', '/api/v1/companies/1')).toBe(false);
+  expect(allows('PATCH', '/api/v1/companies/1')).toBe(false);
+  expect(allows('GET', '/api/v1/companies/by-application/x')).toBe(false);
   expect(allows('POST', '/api/v1/applications')).toBe(false);
 });
 

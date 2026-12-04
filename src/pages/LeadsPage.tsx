@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { fetchLeads, updateLead } from '../utils/api';
-import type { ApplicationConfig, JobLead, JobLeadStatus } from '#shared/types.ts';
+import { fetchCompanies, fetchLeads, updateLead } from '../utils/api';
+import type { ApplicationConfig, CompanySummary, JobLead, JobLeadStatus } from '#shared/types.ts';
 import { effectiveApp, useApplications } from '../api/applications';
 import { LeadListSkeleton } from '../components/Skeleton';
 import { actionButton, LeadRow, type LeadAction } from '../components/leads/LeadRow';
@@ -60,11 +60,16 @@ function Summary({ counts }: { counts: Counts | null }) {
   return <p className="font-mono text-[11px] text-ink-3 m-0 mb-4">{parts.join(' · ')}</p>;
 }
 
+/** The company a lead was assigned to, if the list has it. */
+const companyOf = (companies: ReadonlyMap<number, CompanySummary>, lead: JobLead) =>
+  lead.companyId === null ? undefined : companies.get(lead.companyId);
+
 function GroupSection({
   group,
   leads,
   onlyGroup,
   applications,
+  companies,
   onAction,
   onLink,
   onDismissAll,
@@ -73,6 +78,7 @@ function GroupSection({
   leads: JobLead[];
   onlyGroup: boolean;
   applications: ApplicationConfig[];
+  companies: ReadonlyMap<number, CompanySummary>;
   onAction: (lead: JobLead, status: JobLeadStatus) => void;
   onLink: (lead: JobLead, applicationId: string) => void;
   onDismissAll: () => void;
@@ -91,6 +97,7 @@ function GroupSection({
           lead={lead}
           actions={OPEN_ACTIONS}
           applications={applications}
+          company={companyOf(companies, lead)}
           onAction={(status) => onAction(lead, status)}
           onLink={(applicationId) => onLink(lead, applicationId)}
         />
@@ -135,6 +142,14 @@ export function LeadsPage() {
 
   const { data: appRecords } = useApplications();
   const applications = useMemo(() => (appRecords ?? []).map(effectiveApp).filter((a) => !a.deletedAt), [appRecords]);
+
+  // Only for the company links; leads still show without them.
+  const [companies, setCompanies] = useState<ReadonlyMap<number, CompanySummary>>(new Map());
+  useEffect(() => {
+    fetchCompanies()
+      .then((list) => setCompanies(new Map(list.map((c) => [c.id, c]))))
+      .catch(() => setCompanies(new Map()));
+  }, []);
 
   const refreshCounts = useCallback(() => {
     Promise.all([fetchLeads('rated'), fetchLeads('new')])
@@ -270,6 +285,7 @@ export function LeadsPage() {
               leads={groups[g.group as TriageGroup]}
               onlyGroup={filled.length === 1}
               applications={applications}
+              companies={companies}
               onAction={onAction}
               onLink={onLink}
               onDismissAll={() =>
@@ -290,6 +306,7 @@ export function LeadsPage() {
               lead={lead}
               actions={filter === 'dismissed' ? restoreAction(lead) : OPEN_ACTIONS}
               applications={applications}
+              company={companyOf(companies, lead)}
               onAction={(status) => onAction(lead, status)}
               onLink={(applicationId) => onLink(lead, applicationId)}
             />
