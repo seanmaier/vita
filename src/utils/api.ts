@@ -135,6 +135,12 @@ export async function fetchLeads(status?: JobLeadStatus): Promise<JobLead[]> {
   return res.json();
 }
 
+export async function fetchLead(id: number): Promise<JobLead> {
+  const res = await client.api.v1['job-leads'][':id'].$get({ param: { id: String(id) } });
+  if (!res.ok) throw await errorFrom(res, 'Loading the job lead failed');
+  return res.json();
+}
+
 export async function updateLead(
   id: number,
   patch: Partial<Pick<JobLead, 'status' | 'applicationId'>>,

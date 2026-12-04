@@ -2,12 +2,16 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { JobLead, JobLeadStatus } from '#shared/types.ts';
+import type { ApplicationConfig, JobLead, JobLeadStatus } from '#shared/types.ts';
+import { STORAGE_KEYS } from '#shared/storageKeys.ts';
+import { hydrate, setStorageBackend } from '../utils/storage';
+import { withData } from '../test/withData';
 import { LeadsPage } from './LeadsPage';
 
-// An in-memory server for the two calls the page makes.
+// An in-memory server for the job-lead calls the page makes; applications
+// (for "Link existing") come from the local backend set up by withData.
 let store: JobLead[] = [];
-const updateLead = vi.fn(async (id: number, patch: { status?: JobLeadStatus }) => {
+const updateLead = vi.fn(async (id: number, patch: { status?: JobLeadStatus; applicationId?: string | null }) => {
   const lead = store.find((l) => l.id === id)!;
   Object.assign(lead, patch);
   return { ...lead };
@@ -15,7 +19,7 @@ const updateLead = vi.fn(async (id: number, patch: { status?: JobLeadStatus }) =
 vi.mock('../utils/api', () => ({
   fetchLeads: async (status?: JobLeadStatus) =>
     store.filter((l) => !status || l.status === status).map((l) => ({ ...l })),
-  updateLead: (id: number, patch: { status?: JobLeadStatus }) => updateLead(id, patch),
+  updateLead: (id: number, patch: { status?: JobLeadStatus; applicationId?: string | null }) => updateLead(id, patch),
 }));
 
 const lead = (id: number, title: string, extra: Partial<JobLead> = {}): JobLead => ({
@@ -35,10 +39,16 @@ const lead = (id: number, title: string, extra: Partial<JobLead> = {}): JobLead 
 
 function renderPage() {
   render(
-    <MemoryRouter>
-      <LeadsPage />
-    </MemoryRouter>,
+    withData(
+      <MemoryRouter>
+        <LeadsPage />
+      </MemoryRouter>,
+    ),
   );
+}
+
+function seedApplications(apps: ApplicationConfig[]) {
+  hydrate({ [STORAGE_KEYS.localApps]: JSON.stringify(apps) });
 }
 
 const section = (name: string) => within(screen.getByRole('region', { name }));
@@ -46,6 +56,8 @@ const section = (name: string) => within(screen.getByRole('region', { name }));
 describe('LeadsPage', () => {
   beforeEach(() => {
     updateLead.mockClear();
+    setStorageBackend(async () => {});
+    hydrate({});
     store = [
       lead(1, 'Backend Developer C#', { score: 82, basis: 'read', verdict: 'Passt gut' }),
       lead(2, 'Go Backend Junior', { score: 75, basis: 'estimated', verdict: 'Anzeige nicht lesbar; Go, Hamburg' }),
@@ -73,7 +85,19 @@ describe('LeadsPage', () => {
     expect(updateLead).toHaveBeenLastCalledWith(1, { status: 'dismissed' });
     await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(await screen.findByText('Backend Developer C#')).toBeInTheDocument();
-    expect(updateLead).toHaveBeenLastCalledWith(1, { status: 'rated' });
+    expect(updateLead).toHaveBeenLastCalledWith(1, { status: 'rated', applicationId: null });
+  });
+
+  it('links a lead to an existing application, suggesting the one with a matching URL', async () => {
+    seedApplications([
+      { id: 'other-co', company: 'Other Co', role: 'Something else', status: 'drafting' },
+      { id: 'acme', company: 'Acme', role: 'Backend Engineer', status: 'drafting', url: 'https://www.example.com/1/' },
+    ]);
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: 'Link existing: Backend Developer C#' }));
+    await userEvent.click(await screen.findByRole('button', { name: /Acme/ }));
+    expect(updateLead).toHaveBeenLastCalledWith(1, { status: 'applied', applicationId: 'acme' });
+    expect(screen.queryByText('Backend Developer C#')).not.toBeInTheDocument();
   });
 
   it('dismisses all unlikely leads in one step', async () => {

@@ -1,21 +1,28 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { JobLead } from '#shared/types.ts';
 import { hydrate, setStorageBackend, storage } from '../utils/storage';
 import { NewApplicationPage } from './NewApplicationPage';
 import { withData } from '../test/withData';
 import { getStaticProfile } from '../data/profiles';
 
+const fetchLead = vi.fn<(id: number) => Promise<JobLead>>();
+const updateLead = vi.fn();
+vi.mock('../utils/api', () => ({
+  fetchLead: (id: number) => fetchLead(id),
+  updateLead: (id: number, patch: unknown) => updateLead(id, patch),
+}));
+
 function Opened() {
   return <p>opened {useParams().id}</p>;
 }
 
-/** Opens the page and takes the English default profile on its first step. */
-async function renderPage() {
+function renderAt(path: string) {
   render(
     withData(
-      <MemoryRouter initialEntries={['/application/new']}>
+      <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route path="/application/new" element={<NewApplicationPage />} />
           <Route path="/application/:id" element={<Opened />} />
@@ -23,15 +30,38 @@ async function renderPage() {
       </MemoryRouter>,
     ),
   );
+}
+
+/** Opens the page and takes the English default profile on its first step. */
+async function renderPage() {
+  renderAt('/application/new');
   // The base profiles load first (and are seeded on a fresh account).
   await userEvent.click(await screen.findByRole('button', { name: /English \(default\)$/ }));
 }
+
+const lead = (id: number, extra: Partial<JobLead> = {}): JobLead => ({
+  id,
+  source: 'indeed',
+  externalId: `e${id}`,
+  title: 'Backend Engineer',
+  company: 'Acme',
+  url: 'https://example.com/job',
+  receivedAt: '2026-11-19 05:00:00',
+  status: 'rated',
+  score: 80,
+  verdict: null,
+  ratedAt: '2026-11-19 05:01:00',
+  applicationId: null,
+  ...extra,
+});
 
 describe('NewApplicationPage', () => {
   beforeEach(() => {
     // An empty account whose writes stay in memory instead of going to the server.
     setStorageBackend(async () => {});
     hydrate({});
+    fetchLead.mockReset();
+    updateLead.mockReset();
   });
 
   it('saves a draft named after the company and opens it', async () => {
@@ -61,6 +91,21 @@ describe('NewApplicationPage', () => {
     expect(screen.getByPlaceholderText('Paragraph 2')).toBeInTheDocument();
     expect(screen.getByText(/"recipientOrg": "Acme"/)).toBeInTheDocument();
     expect(screen.getByText(/"Hello there"/)).toBeInTheDocument();
+  });
+
+  it('prefills the form from a job lead and links the new application back to it', async () => {
+    fetchLead.mockResolvedValue(lead(7));
+    updateLead.mockResolvedValue({});
+    renderAt('/application/new?leadId=7');
+    await userEvent.click(await screen.findByRole('button', { name: /English \(default\)$/ }));
+
+    expect(fetchLead).toHaveBeenCalledWith(7);
+    expect(await screen.findByDisplayValue('Acme')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Backend Engineer')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save application' }));
+    expect(await screen.findByText('opened acme')).toBeInTheDocument();
+    expect(updateLead).toHaveBeenCalledWith(7, { applicationId: 'acme', status: 'applied' });
   });
 
   it("seeds the language default from the user's old edit to it", async () => {

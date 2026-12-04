@@ -1,11 +1,12 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import type { AppLanguage, BaseProfile } from '#shared/types.ts';
+import { useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import type { AppLanguage, BaseProfile, JobLead } from '#shared/types.ts';
 import { LANG_FLAGS, LANGUAGE_LABELS } from '#shared/utils/language.ts';
 import { useProfiles } from '../api/profiles';
 import type { LanguageProfiles } from '../api/languageProfiles';
 import { QueryState } from '../components/QueryState';
 import { useApplicationMutations } from '../api/applications';
+import { fetchLead, updateLead } from '../utils/api';
 import { FeaturedProjectsPicker } from '../components/FeaturedProjectsPicker';
 import { MobilePanelSwitch } from '../components/MobilePanelSwitch';
 import { BasicsFields } from '../components/applicationForm/BasicsFields';
@@ -38,6 +39,14 @@ function NewApplicationContent({
   const [step, setStep] = useState<'select-profile' | 'form'>(baseProfiles.length > 0 ? 'select-profile' : 'form');
   const [mobilePanel, setMobilePanel] = useState<'form' | 'json'>('form');
 
+  // Opened from a job lead ("Create application"): the lead is loaded once so its
+  // company/role/url seed the form, and the application is linked back to it on save.
+  const [searchParams] = useSearchParams();
+  const leadIdParam = searchParams.get('leadId');
+  const leadId = leadIdParam === null ? null : Number(leadIdParam);
+  const [lead, setLead] = useState<JobLead | null>(null);
+  const [leadError, setLeadError] = useState<string | null>(null);
+
   const [form, setForm] = useState<NewApplicationForm>(() => ({
     company: '',
     role: '',
@@ -54,6 +63,23 @@ function NewApplicationContent({
     paragraphs: [''],
   }));
   const update = (patch: Partial<NewApplicationForm>) => setForm((prev) => ({ ...prev, ...patch }));
+
+  useEffect(() => {
+    if (leadId === null || !Number.isInteger(leadId)) return;
+    let cancelled = false;
+    fetchLead(leadId)
+      .then((l) => {
+        if (cancelled) return;
+        setLead(l);
+        setForm((prev) => ({ ...prev, company: l.company ?? '', role: l.title, url: l.url }));
+      })
+      .catch((e) => {
+        if (!cancelled) setLeadError(e instanceof Error ? e.message : 'Loading the job lead failed.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [leadId]);
 
   const selectedBaseProfile = form.baseProfileId ? baseProfiles.find((p) => p.id === form.baseProfileId) : undefined;
   const profile = selectedBaseProfile?.profile ?? languages[form.language];
@@ -80,7 +106,16 @@ function NewApplicationContent({
   const save = () => {
     if (!canSave) return;
     saveApplication.mutate(config, {
-      onSuccess: () => navigate(`/application/${config.id}`),
+      onSuccess: async () => {
+        if (lead) {
+          try {
+            await updateLead(lead.id, { applicationId: config.id, status: 'applied' });
+          } catch (e) {
+            alert(e instanceof Error ? e.message : 'Linking the job lead failed.');
+          }
+        }
+        navigate(`/application/${config.id}`);
+      },
       onError: (e) => alert(e.message),
     });
   };
@@ -88,6 +123,16 @@ function NewApplicationContent({
   return (
     <div className={newAppPage}>
       <NewApplicationHeader />
+
+      {lead && (
+        <p className="font-mono text-[11px] text-ink-3 mt-0 mb-4">
+          From lead:{' '}
+          <a className="text-accent no-underline hover:underline" href={lead.url} target="_blank" rel="noreferrer">
+            {lead.title}
+          </a>
+        </p>
+      )}
+      {leadError && <p className="font-mono text-[11px] text-status-rejected mt-0 mb-4">{leadError}</p>}
 
       <MobilePanelSwitch
         value={mobilePanel}

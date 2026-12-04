@@ -153,6 +153,21 @@ test('PATCH rates a lead and stamps ratedAt', async () => {
   expect(cleared.applicationId).toBe('abc');
 });
 
+test('GET /:id returns a single lead, scoped to its owner, and 404s otherwise', async () => {
+  const app = testApp(createTestUser());
+  const other = testApp(createTestUser());
+  await post(app, { leads: [lead(1)] });
+  const [{ id }] = (await (await app.request('/api/v1/job-leads')).json()) as { id: number }[];
+
+  const res = await app.request(`/api/v1/job-leads/${id}`);
+  expect(res.status).toBe(200);
+  expect((await res.json()) as Record<string, unknown>).toMatchObject({ id, title: 'Job 1' });
+
+  expect((await other.request(`/api/v1/job-leads/${id}`)).status).toBe(404);
+  expect((await app.request(`/api/v1/job-leads/${id + 1000}`)).status).toBe(404);
+  expect((await app.request('/api/v1/job-leads/not-a-number')).status).toBe(404);
+});
+
 test('PATCH validates input and scopes to the owner', async () => {
   const app = testApp(createTestUser());
   const other = testApp(createTestUser());
